@@ -80,8 +80,9 @@
 .ros-workbench .ros-save-state{display:inline-flex;white-space:nowrap;font-size:var(--studio-small,12px)}
 .ros-workbench .ros-save-state.unsaved{color:var(--accent)}
 .ros-workbench .ros-save-state.unsaved::before{content:'•';margin-right:5px}
+.ros-workbench .ros-task-row{margin-inline:0}
 .ros-workbench .ros-task-row .ros-task-select{padding:9px 6px;gap:7px;align-items:center;width:auto}
-.ros-workbench .ros-task-row .ros-task-select strong{white-space:normal;overflow-wrap:anywhere;font-size:var(--studio-body,13px);line-height:1.45}
+.ros-workbench .ros-task-row .ros-task-select strong{white-space:normal;text-wrap:balance;overflow-wrap:anywhere;font-size:var(--studio-body,13px);line-height:1.45}
 .ros-workbench .ros-task-row.selected{box-shadow:inset 3px 0 var(--accent);background:var(--tint)}
 .ros-workbench .ros-task-row.selected strong{font-weight:600}
 .ros-workbench .ros-task-row .ros-task-select:focus-visible{outline-offset:-3px}
