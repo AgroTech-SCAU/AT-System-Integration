@@ -59,6 +59,24 @@ def execution_policy(task):
     return {**defaults, **task.get('execution_policy', {})}
 
 
+def _completion_error(task, response):
+    condition = task.get('success_condition', {})
+    # An explicit "any" is an opt-in to checking transport completion only.
+    if not condition and task['kind'] in ('service', 'action') and response.get('success') is False:
+        code, reason = 'business_failed', '接口返回 success=false'
+    elif not _matches_value(response, condition):
+        code, reason = 'completion_condition_failed', '返回结果未满足完成条件：' + condition['field']
+    else:
+        return None
+    try:
+        message = field_value(response, task.get('error_message_field') or 'message')
+    except ContractValidationError:
+        message = None
+    if isinstance(message, str) and message.strip():
+        reason += ' · ' + message.strip()
+    return {'code': code, 'reason': reason, 'retryable': False}
+
+
 def validate_task(raw):
     if not isinstance(raw, dict):
         fail('$.task', 'invalid_task', 'ROS 2 任务必须是对象')
@@ -712,9 +730,10 @@ class RosTasks:
                 if result.get('error',{}).get('code')=='stop_unconfirmed':
                     reason=result['error'].get('reason') or result.get('response',{}).get('message') or '动作未成功完成'
                     result['error']={'code':'action_failed','reason':str(reason)+'；已确认关节停止','retryable':False} if result['state']=='FAILED' else None
-        if result['state']=='SUCCEEDED' and not _matches_value(result.get('response',{}),data.get('success_condition',{})):
-            result['state']='FAILED'
-            result['error']={'code':'completion_condition_failed','reason':'返回结果未满足完成条件','retryable':False}
+        if result['state'] == 'SUCCEEDED':
+            error = _completion_error(data, result.get('response', {}))
+            if error:
+                result.update(state='FAILED', error=error)
         if result['state'] == 'SUCCEEDED':
             try:
                 result['output'] = mapped_outputs(data, result.get('response', {}), stop_observation=stop_evidence)

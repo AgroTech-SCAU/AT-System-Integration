@@ -152,12 +152,25 @@ class RosOperations:
                 await asyncio.wait({execution}, timeout=.05)
             result = await execution
             state = result['state']
-            stopped = result.get('stop_confirmed', state != 'UNKNOWN')
-            if not stopped: state = 'UNKNOWN'
-            self._update(identity, state=state, stop_state='CONFIRMED' if stopped else 'UNCONFIRMED',
-                         terminal_received=result.get('terminal_received',False),
-                         result={'output':result.get('output',{}),'extensions':{'response':result.get('response',{})}} if result.get('response') is not None else None,
-                         error=result.get('error') or {'code':'ros_task_failed','reason':'ROS 能力未成功完成','retryable':False} if state in ('FAILED','UNKNOWN') else None)
+            if state == 'UNKNOWN' or result.get('stop_confirmed', True) is not True:
+                state, stop_state = 'UNKNOWN', 'UNCONFIRMED'
+            elif definition['kind'] == 'service' and 'stop_confirmed' not in result:
+                # A response proves the RPC ended, not the physical state of a device.
+                stop_state = 'NOT_APPLICABLE'
+            else:
+                stop_state = 'CONFIRMED'
+            error = None
+            if state in ('FAILED', 'UNKNOWN'):
+                error = result.get('error') or {'code': 'ros_task_failed', 'reason': 'ROS 能力未成功完成', 'retryable': False}
+            # Preserve the original response for diagnostics and run artifacts.
+            # Only successful, validated outputs may reach the BT / HSM.
+            recorded = None
+            if result.get('response') is not None:
+                recorded = {'output': result.get('output', {}) if state == 'SUCCEEDED' else {},
+                            'extensions': {'response': result['response']}}
+            self._update(identity, state=state, stop_state=stop_state,
+                         terminal_received=result.get('terminal_received', False),
+                         result=recorded, error=error)
         except Exception as exc:
             stop.set()
             dispatched = dispatched and not isinstance(exc, ContractValidationError)
