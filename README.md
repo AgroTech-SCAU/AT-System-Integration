@@ -8,7 +8,7 @@
 
 ## 版本与授权
 
-当前版本为 `v0.1.0`，项目采用 [GNU General Public License Version 3](LICENSE)，原文日期为 29 June 2007；GUI 引用来源与第三方授权保留在 [THIRD_PARTY_NOTICES.md](gui/THIRD_PARTY_NOTICES.md)
+当前版本为 `v0.2.0`，项目采用 [GNU General Public License Version 3](LICENSE)，原文日期为 29 June 2007；GUI 引用来源与第三方授权保留在 [THIRD_PARTY_NOTICES.md](gui/THIRD_PARTY_NOTICES.md)
 
 ## 安装与启动
 
