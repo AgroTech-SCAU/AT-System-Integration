@@ -389,7 +389,7 @@ class RosTasks:
                                   and set(data['workspace_ids']) == set(old.get('workspace_ids', [])))
         selected_type = None
         if not preserved_snapshot:
-            resolution = workspaces.require_resolved(data['workspace_ids'])
+            resolution = workspaces.require_resolved(data['workspace_ids'], foundation_types=[data['ros_type']])
             selected_type = next((item for item in resolution['types'] if item['ros_type'] == data['ros_type'] and item.get('available', True)), None)
             if data['workspace_ids']:
                 if data.get('schema_id') and (not selected_type or selected_type['schema_id'] != data['schema_id']):

@@ -383,10 +383,11 @@ class InterfaceWorkspaces:
             fail('$.workspace_ids', 'unknown_workspace', '子系统 ROS2 工作区不存在或不属于当前机器人')
         return [records[identity] for identity in workspace_ids]
 
-    def resolve(self, workspace_ids):
-        return self._resolve_records(self.selection(workspace_ids), self.records())
+    def resolve(self, workspace_ids, *, foundation_types=()):
+        return self._resolve_records(self.selection(workspace_ids), self.records(),
+                                     foundation_types=foundation_types)
 
-    def _resolve_records(self, selected, all_records, persist=True):
+    def _resolve_records(self, selected, all_records, persist=True, *, foundation_types=()):
         from .interface_dependencies import InterfaceFoundation
         workspace_ids = [record['id'] for record in selected]
         definitions, owners, conflicts = {}, {}, []
@@ -400,7 +401,8 @@ class InterfaceWorkspaces:
             if len(fingerprints) > 1:
                 conflicts.append({'ros_type': name, 'workspace_ids': [item['id'] for item in records],
                                   'workspace_names': [item['name'] for item in records]})
-        result = {'workspace_ids': workspace_ids, 'types': [], 'conflicts': conflicts, 'diagnostics': [], 'dependencies': [],
+        result = {'workspace_ids': workspace_ids, 'types': [], 'foundation_types': [],
+                  'conflicts': conflicts, 'diagnostics': [], 'dependencies': [],
                   'communications': [{**endpoint, 'workspace_id': record['id'], 'workspace_name': record['name']}
                                      for record in selected for endpoint in self.communications(record)['endpoints']]}
         if conflicts:
@@ -434,6 +436,17 @@ class InterfaceWorkspaces:
                     definitions[name] = content
                     primary.add(name)
                     owners[name] = [record for record in selected if record['id'] == endpoint['workspace_id']]
+        # A type from the ROS installation is not evidence of a provider. Only
+        # compile the requested additions, preserving local definitions and the
+        # normal dependency/conflict checks for nested message types.
+        if selected and persist:
+            result['foundation_types'] = sorted(foundation['definitions'].keys() - primary)
+        extra = set(foundation_types).intersection(result['foundation_types'])
+        for name in sorted(extra):
+            definitions[name] = foundation['definitions'][name]
+            origins[name] = foundation['path'] or '导入的基础接口快照'
+            owners[name] = []
+            primary.add(name)
         schemas, diagnostics = self.library.compile(definitions, allow_partial=True, saved_definitions=False, dependency_loader=dependency)
         from .field_metadata import apply_notes, definition_key, validate_notes
         for name, schema in list(schemas.items()):
@@ -463,14 +476,15 @@ class InterfaceWorkspaces:
         schema_ids = {item['ros_type']: item['id'] for item in saved}
         result['types'] = [{'ros_type': name, 'schema_id': schema_ids.get(name), 'source': origins[name],
                             'workspace_ids': [record['id'] for record in owners[name]], 'dependency': False,
+                            **({'foundation': True} if name in extra else {}),
                             'available': name in schemas, 'issues': [issue for issue in diagnostics if issue['ros_type'] == name]}
                            for name in sorted(primary)]
         result['diagnostics'] = diagnostics + [issue for item in selected for issue in item.get('diagnostics', [])
                                                if issue.get('code') in ('invalid_package', 'unreadable_definition', 'idl_not_supported', 'no_definitions')]
         return result
 
-    def require_resolved(self, workspace_ids):
-        result = self.resolve(workspace_ids)
+    def require_resolved(self, workspace_ids, *, foundation_types=()):
+        result = self.resolve(workspace_ids, foundation_types=foundation_types)
         if result['conflicts']:
             conflict = result['conflicts'][0]
             fail('$.workspace_ids', 'workspace_conflict', '所选工作区接口冲突：' + ' / '.join(conflict['workspace_names']) + ' · ' + conflict['ros_type'])

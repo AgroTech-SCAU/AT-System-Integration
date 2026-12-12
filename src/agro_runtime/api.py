@@ -739,11 +739,13 @@ def create_app(runtime, *, session_secret, session_identity='local_session', tas
 
     class InterfaceWorkspaceResolve(BaseModel):
         workspace_ids: list[str] = Field(default_factory=list, max_length=64)
+        foundation_types: list[str] = Field(default_factory=list, max_length=64)
 
     @api.post('/ros/interface-workspaces/resolve')
     async def interface_workspace_resolve(body: InterfaceWorkspaceResolve):
         from .interface_sources import InterfaceWorkspaces
-        return InterfaceWorkspaces(store, ros_tasks._robot()).resolve(body.workspace_ids)
+        return InterfaceWorkspaces(store, ros_tasks._robot()).resolve(
+            body.workspace_ids, foundation_types=body.foundation_types)
 
     @api.put('/ros/interface-workspaces/{workspace_id}')
     async def interface_workspace_update(workspace_id: str, body: dict):
