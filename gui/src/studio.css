@@ -34,3 +34,31 @@ input,select,textarea{font-size:12px;border-radius:5px;line-height:1.5}input,sel
 @media(prefers-reduced-motion:reduce){.app *,.app *::before,.app *::after{scroll-behavior:auto!important}}
 
 .app .runtime-dashboard{padding:14px 18px}.app .runtime-dashboard h2{font-size:17px;margin-top:0}.app .runtime-dashboard p{font-size:12px}
+
+/* Keep field focus distinct from selected rows, in either theme */
+.atil-shell :is(input:not([type="checkbox"],[type="radio"],[type="range"]),select,textarea):not([aria-invalid=true]):not(:disabled):not(:focus){
+ border-color:var(--control-border)
+}
+.atil-shell :is(button,input,textarea,select,[tabindex]):focus-visible {
+ outline:2px solid var(--focus-ring);
+ outline-offset:-2px;
+}
+.atil-shell :is(code,pre,output,time,.runtime-metrics,.runtime-summary-facts) {
+ font-variant-numeric:tabular-nums;
+}
+.atil-shell .sidebar-project:hover,.atil-shell .nav-item:not([aria-current]):hover {
+ background:var(--hover);
+ color:var(--text);
+}
+.atil-shell .nav-item[aria-current]>span:last-child {font-weight:650}
+.atil-shell .title-center {font-size:var(--studio-body);color:var(--text)}
+.atil-shell .disclosure-card-title {font-size:var(--studio-body)}
+.atil-shell .disclosure-card-summary {font-size:var(--studio-small);line-height:1.5}
+.atil-shell .disclosure-card-summary code {font-size:inherit}
+.atil-shell .disclosure-card:not(.is-compact) {border-radius:8px}
+.atil-shell .disclosure-card .disclosure-card {border:0;border-radius:0;border-top:1px solid var(--line);background:none}
+.atil-shell .disclosure-card .disclosure-card .disclosure-card-toggle {padding-block:9px}
+.atil-shell.compact .disclosure-card {margin-block:5px}
+.atil-shell.compact .disclosure-card-toggle {padding-block:7px}
+.atil-shell.compact .disclosure-card-label {gap:2px}
+.atil-shell.compact .sidebar .nav-item {height:34px;min-height:34px;margin-bottom:4px}
