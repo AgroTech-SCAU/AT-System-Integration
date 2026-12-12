@@ -1,8 +1,8 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {AnimatePresence, motion, useReducedMotion} from 'motion/react'
+import {AnimatePresence, motion} from 'motion/react'
 import {Icon} from './Icon'
 import {useLocale} from '../locale'
-import {isComposingKey, springs} from '../motion'
+import {isComposingKey, springs, useStudioReduced} from '../motion'
 import {AnchoredPopover} from './AnchoredPopover'
 import {pages, type DirectoryAction} from './StudioSearch'
 import type {Messages} from '../i18n'
@@ -43,7 +43,7 @@ export function useRail(){
 type Props={rail:ReturnType<typeof useRail>;text:Messages;workspace:Workspace;navigate:(page:Workspace)=>void;manage:(section:DirectoryAction)=>void}
 
 export function WorkbenchSidebar({rail,text,workspace,navigate,manage}:Props){
- const {t}=useLocale(),reduced=useReducedMotion()
+ const {t}=useLocale(),reduced=useStudioReduced()
  const [expanded,setExpanded]=useState(true)
  function link(page:Workspace,icon:string,name:string){
   const active=workspace===page||page==='runtime'&&workspace==='records'

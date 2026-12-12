@@ -62,3 +62,11 @@ input,select,textarea{line-height:1.5}
 .run-console-header nav .workspace-selection,.robot-connection-tabs .workspace-selection{
  inset:auto 8px -2px;height:2px;border-radius:2px;background:var(--accent)
 }
+
+/* Keep the header, navigation, run actions and selected workspace at rest */
+@media (prefers-reduced-motion:no-preference){
+ .page[data-arriving] :is(.iw-content,.ros-editor,.studio-workspace .wb-canvas-surface,.studio-workspace .bw-canvas,.runtime-main-scroll,.settings-grid){
+  opacity:calc(.88 + .12 * var(--studio-entry,1));
+  translate:0 calc((1 - var(--studio-entry,1)) * 6px);
+ }
+}

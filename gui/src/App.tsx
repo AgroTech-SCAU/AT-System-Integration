@@ -3,7 +3,7 @@ import StudioSearch from './components/StudioSearch'
 import {useWorkspaceHistory} from './useWorkspaceHistory'
 import {DialogHost, requestNavigation, reportError} from './components/StudioDialogs'
 import {AnimatePresence, LayoutGroup, motion} from 'motion/react'
-import {springs, fade, PresenceLayer, isComposingKey} from './motion'
+import {springs, fade, PresenceLayer, isComposingKey, useContentArrival} from './motion'
 import {LocaleProvider, translator} from './locale'
 import { useEffect, useRef, useState, useId, useMemo, type FormEvent } from 'react'
 import { ApiClient, ApiError } from './api'
@@ -243,7 +243,7 @@ export default function App() {
   }
   useEffect(()=>{
     function shortcuts(event:KeyboardEvent){
-      if(event.defaultPrevented||isComposingKey(event)||projectPicker||pending||document.querySelector('dialog[open], [popover]:popover-open'))return
+      if(event.defaultPrevented||isComposingKey(event)||projectPicker||pending||document.querySelector('dialog[open], [popover]:popover-open:not([inert])'))return
       if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='k'){
         event.preventDefault();openSearch()
       }
@@ -258,6 +258,8 @@ export default function App() {
     window.addEventListener('keydown',shortcuts)
     return()=>window.removeEventListener('keydown',shortcuts)
   },[projectPicker,pending,canBack,canForward,rail.overlay])
+  const pageKey=workspace+':'+(robotDirectory?.selected_id||'none')
+  const page=useContentArrival(pageKey)
   const chrome={workspace,text,navigate,manage:openRobotManager,rail}
 
   return <LocaleProvider language={settings.language}><LayoutGroup id={motionScope}>
@@ -274,7 +276,7 @@ export default function App() {
       <div className="shell" inert={pending||projectPicker||search}>
         <WorkbenchSidebar {...chrome}/>
         <section className="content-wrap" inert={rail.overlay}>
-          <main className="content"><motion.div initial={{opacity:0}} animate={{opacity:1}} transition={fade} key={workspace+':'+(robotDirectory?.selected_id||'none')} className="page page-enter">
+          <main className="content"><div key={pageKey} ref={page} className="page page-enter">
           <div className="page-heading"><div><p className="eyebrow">AGROTECH · WORKSPACE</p><h1>{workspace === 'settings' ? text.settingsTitle : text[workspace]}</h1><p className="page-description">{workspace === 'settings' ? text.settingsHint : text[workspace === 'overview' ? 'overviewHint' : workspace === 'system' ? 'systemHint' : workspace === 'editor' ? 'editorHint' : workspace === 'records' ? 'recordsHint' : 'runtimeHint']}</p></div>
             {client && <div className="buttons"><button disabled={busy} onClick={refresh}><Icon name="refresh" />{text.refresh}</button></div>}
           </div>
@@ -318,7 +320,7 @@ export default function App() {
           </>}
 
           </>}
-          </motion.div></main>
+          </div></main>
         </section>
       </div>
     </div>

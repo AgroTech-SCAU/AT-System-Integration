@@ -1,5 +1,5 @@
 import {motion, useIsPresent} from 'motion/react'
-import {isComposingKey, menuTransition, fade} from '../motion'
+import {isComposingKey, springs, useStudioReduced} from '../motion'
 import {useLayoutEffect, useRef, type ReactNode} from 'react'
 
 export function AnchoredPopover({anchor, children, onClose, label, className = '', role = 'dialog', columns = 1, align = 'end', positionKey}: {
@@ -7,7 +7,7 @@ export function AnchoredPopover({anchor, children, onClose, label, className = '
   className?: string; role?: 'dialog' | 'menu' | 'listbox'; columns?: number; align?: 'start' | 'end'; positionKey?: string
 }) {
   const panel = useRef<HTMLDivElement>(null)
-  const present=useIsPresent()
+  const present=useIsPresent(),reduced=useStudioReduced()
   const close=useRef(onClose)
   close.current=onClose
   useLayoutEffect(()=>{if(!present&&panel.current){const ownsFocus=panel.current.contains(document.activeElement);panel.current.inert=true;if(ownsFocus&&!anchor.closest('[inert],[hidden]'))anchor.focus({preventScroll:true})}},[present,anchor])
@@ -45,7 +45,7 @@ export function AnchoredPopover({anchor, children, onClose, label, className = '
     }
   }, [anchor, align, positionKey])
 
-  return <motion.div initial={{opacity:0,scale:.985,y:-2}} animate={{opacity:1,scale:1,y:0}} exit={{opacity:0,scale:.99,y:-1,transition:fade}} transition={menuTransition} ref={panel} aria-hidden={!present} popover={role==='menu'?'manual':'auto'} role={role} aria-label={label} className={`studio-popover ${className}`}
+  return <motion.div initial={reduced?false:{opacity:0,scale:.97}} animate={{opacity:1,scale:1}} exit={{opacity:0,scale:.97}} transition={reduced?{duration:0}:springs.quick} ref={panel} aria-hidden={!present} popover={role==='menu'?'manual':'auto'} role={role} aria-label={label} className={`studio-popover ${className}`}
     onToggle={event => {if (present && event.newState === 'closed') close.current()}}
     onKeyDown={event => {
       if (!present || isComposingKey(event)) return

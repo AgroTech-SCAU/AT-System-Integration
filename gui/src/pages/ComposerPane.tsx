@@ -1,12 +1,12 @@
-import {motion,useIsPresent,useReducedMotion} from 'motion/react'
+import {motion,useIsPresent} from 'motion/react'
 import {useLayoutEffect,useRef,useState,type ReactNode} from 'react'
-import {fade,springs} from '../motion'
+import {fade,springs, useStudioReduced} from '../motion'
 import {useLocale} from '../locale'
 
 type Props={className:string;label:string;available:number;left?:boolean;children:ReactNode}
 
 export default function ComposerPane({className,label,available,left=false,children}:Props){
- const {t}=useLocale(),present=useIsPresent(),reduced=useReducedMotion()
+ const {t}=useLocale(),present=useIsPresent(),reduced=useStudioReduced()
  const container=available||1040,overlay=container<640,sign=left?1:-1
  const max=Math.floor(Math.min(left?300:510,overlay?container-24:container<888?container-318:container*(left ? .24 : .39)))
  const min=Math.min(max,left?176:276)

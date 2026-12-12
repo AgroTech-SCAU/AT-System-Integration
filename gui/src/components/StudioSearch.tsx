@@ -1,8 +1,8 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {motion, useReducedMotion} from 'motion/react'
+import {motion} from 'motion/react'
 import {Icon} from './Icon'
 import {useLocale} from '../locale'
-import {isComposingKey, springs} from '../motion'
+import {isComposingKey, springs, useStudioReduced} from '../motion'
 import type {ApiClient} from '../api'
 import type {Workspace} from '../types'
 import {locateStudio, type StudioLocation} from '../studio-links'
@@ -26,7 +26,7 @@ export default function StudioSearch({client,robotId,text,onClose,navigate,manag
  const [query,setQuery]=useState(''),[selected,setSelected]=useState(0)
  const [tasks,setTasks]=useState<Task[]>([]),[machines,setMachines]=useState<Machine[]>([])
  const [failed,setFailed]=useState(false),[loading,setLoading]=useState(!!client&&!!robotId)
- const reduced=useReducedMotion()
+ const reduced=useStudioReduced()
  useLayoutEffect(()=>{
   const element=dialog.current!
   element.showModal()

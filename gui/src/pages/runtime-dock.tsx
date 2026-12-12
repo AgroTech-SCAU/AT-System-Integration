@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef,useState,type ReactNode} from 'react'
-import {motion,useReducedMotion} from 'motion/react'
-import {springs} from '../motion'
+import {motion} from 'motion/react'
+import {springs, useStudioReduced} from '../motion'
 import {useLocale} from '../locale'
 import {Icon} from '../components/Icon'
 import './runtime-dock.css'
@@ -10,7 +10,7 @@ type Pane={id:DockTab;label:string;content:ReactNode}
 type Props={children:ReactNode;panes:Pane[];current:DockTab;onSelect:(id:DockTab)=>void;visible:boolean;onClose:()=>void;scope:string}
 
 export default function RuntimeDock({children,panes,current,onSelect,visible,onClose,scope}:Props){
- const {t}=useLocale(),reduced=useReducedMotion()
+ const {t}=useLocale(),reduced=useStudioReduced()
  const space=useRef<HTMLDivElement>(null)
  const [bottom,setBottom]=useState(false),[focus,setFocus]=useState('')
  const [size,setSize]=useState({width:0,height:0}),[ratio,setRatio]=useState({width:.395,height:.46})
