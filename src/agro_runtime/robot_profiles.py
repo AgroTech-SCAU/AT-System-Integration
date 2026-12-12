@@ -198,9 +198,26 @@ class RobotProfiles:
         for definition in records.get('tree_definition', []):
             xml = definition['xml']
             directory=self.store.root/'plans'/definition['id'];directory.mkdir(parents=True,exist_ok=True)
-            (directory/'task.xml').write_text(xml)
-            atomic_json(directory/'task.task.json',definition['manifest'])
-            definition['task_ref']=str(directory/'task.xml')
+            # Published plans are immutable and may still be referenced by a historical run
+            plan = directory / 'task.xml'
+            manifest = directory / 'task.task.json'
+            if plan.exists() and plan.read_bytes() != xml.encode('utf-8'):
+                fail('$.profile', 'definition_checksum_mismatch', '本机已有同一编号的不同版本行为树')
+            if manifest.exists():
+                try:
+                    same = json.loads(manifest.read_bytes()) == definition['manifest']
+                except ValueError:
+                    same = False
+                if not same:
+                    fail('$.profile', 'definition_checksum_mismatch', '本机行为树任务清单与工程不一致')
+            if not plan.exists():
+                with plan.open('xb') as stream:
+                    stream.write(xml.encode('utf-8'))
+                plan.chmod(0o400)
+            if not manifest.exists():
+                atomic_json(manifest, definition['manifest'])
+                manifest.chmod(0o400)
+            definition['task_ref'] = str(plan)
             atomic_json(directory/'definition.json',definition)
         rows=[(kind,v['id'],encoded(v)) for kind,values in records.items() for v in values]
         with self.store.db:
