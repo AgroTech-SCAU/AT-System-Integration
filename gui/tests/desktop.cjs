@@ -96,7 +96,7 @@ async function serve(request){
    const html=readFileSync(join(dist,'index.html'),'utf8').replace('<head>','<head><script>window.agroDesktop={connectLocal:async()=>"offline"}</script>')
    return new Response(html,{headers:{'Content-Type':'text/html;charset=utf-8'}})
   }
-  return new Response(readFileSync(join(dist,path.slice(4))),{headers:{'Content-Type':{'.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'}[extension]}})
+  return new Response(readFileSync(join(dist,path.slice(4))),{headers:{'Content-Type':{'.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2'}[extension]}})
  }
  const body=request.method==='GET'?null:await request.json()
  calls.push({path,body})
@@ -126,6 +126,22 @@ async function test(){
  function press(keyCode,modifiers=[]){
   for(const type of ['keyDown','keyUp'])page.sendInputEvent({type,keyCode,modifiers})
  }
+ // Verify rendered glyphs, since a Latin-only font can still pass CSS font-family checks
+ async function checkMaple(...selectors){
+  await js('document.fonts.ready.then(()=>true)')
+  page.debugger.attach('1.3')
+  try{
+   const command=(method,params={})=>page.debugger.sendCommand(method,params)
+   await command('DOM.enable')
+   await command('CSS.enable')
+   const {root}=await command('DOM.getDocument')
+   for(const selector of selectors){
+    const {nodeId}=await command('DOM.querySelector',{nodeId:root.nodeId,selector})
+    const {fonts}=await command('CSS.getPlatformFontsForNode',{nodeId})
+    assert(fonts.length&&fonts.every(f=>f.isCustomFont&&/^MapleMono-CN-.*Italic$/.test(f.postScriptName)),selector+' '+JSON.stringify(fonts))
+   }
+  }finally{page.debugger.detach()}
+ }
  async function shot(name){
   if(!process.env.AGRO_TEST_SHOTS)return
   await delay(400)
@@ -144,6 +160,7 @@ async function test(){
   await shot('workspace')
   await click('.bar-robot')
   await until('document.querySelector(".profile-resources")?.innerText.includes("路径已就绪")')
+  await checkMaple('.robot-row-description strong','.project-path>span:last-child')
   for(const [width,height] of [[1074,774],[640,480]]){
    win.setContentSize(width,height)
    await until('innerWidth==='+width)
@@ -157,6 +174,7 @@ async function test(){
      title:font('.robot-row-description strong'),body:font('.robot-row-description small')}
    })()`)
    assert(layout.space>=12&&layout.offset<2&&layout.title>=15&&layout.body>=13,JSON.stringify(layout))
+   await shot('robot-manager-'+width)
   }
   await click('.profile-resources .disclosure-card-toggle')
   await until('document.querySelector(".profile-resources.is-open")')
@@ -221,6 +239,8 @@ async function test(){
   await until('document.querySelector(".runtime-summary-heading h2")?.innerText==="搬运"')
   assert(!await js('!!document.querySelector(".runtime-review-note,.ros-stop-message,.run-artifacts")'))
   assert(!calls.some(call=>call.path.includes('/artifacts')))
+  await until('document.querySelector(".runtime-flow-graph .wb-node-title")?.getBoundingClientRect().width>0')
+  await checkMaple('.runtime-flow-graph .wb-node-title')
   await shot('running')
   current=running('STOPPING','CANCELING')
   await until('document.querySelector(".runtime-summary-heading h2")?.innerText.includes("正在停止")')

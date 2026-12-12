@@ -46,7 +46,7 @@
 .robot-row-description strong{font-size:16px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.6}
 .robot-row-description small{font-size:13px;color:var(--muted);display:flex;align-items:baseline;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px;line-height:1.5}
 .robot-row-identity{font-family:var(--mono);color:var(--muted)}
-.project-path{display:flex;min-width:0;max-width:100%;font:13px/1.55 var(--mono)}
+.project-path{display:flex;min-width:0;max-width:100%;font:italic 13px/1.55 var(--mono)}
 .project-path>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-path>span:last-child{flex:none;max-width:78%;direction:rtl;text-align:left}
 .project-path>span:only-child{max-width:100%}
@@ -168,7 +168,7 @@
 .robot-manager .profile-resource .disclosure-card-toggle{padding-inline:4px}
 .robot-manager .profile-resource .disclosure-card-content{padding:4px 4px 12px;border:0}
 .robot-manager .profile-resource .field>span{font-size:14px}
-.robot-manager .profile-resource input{font:14px/1.5 var(--mono);min-height:36px}
+.robot-manager .profile-resource input{font:italic 14px/1.5 var(--mono);min-height:36px}
 .robot-manager .profile-resources .disclosure-card-content button:not(.disclosure-card-toggle){font-size:14px;min-height:34px}
 .robot-manager .resource-apply{margin-top:14px}
 @media(max-width:760px){

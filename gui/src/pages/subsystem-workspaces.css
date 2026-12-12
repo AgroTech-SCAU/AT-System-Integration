@@ -21,7 +21,7 @@
 .iw-object-cards>.disclosure-card{margin:0}
 .iw-card-search{margin:14px 0 12px}
 .iw-card-actions{margin:14px 0;flex-wrap:wrap}
-.iw-card-detail .ros-code{display:block;box-sizing:border-box;width:100%;max-width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--subtle);font:11px/1.7 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical}
+.iw-card-detail .ros-code{display:block;box-sizing:border-box;width:100%;max-width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--subtle);font:italic 11px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical}
 .iw-module-editor{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
 .iw-module-editor>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 .iw-module-editor h4{margin:0;font-size:13px;font-weight:550}

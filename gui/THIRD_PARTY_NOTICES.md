@@ -30,6 +30,6 @@ SOFTWARE.
 
 ## 工作台字体
 
-工作台使用 SerialArm Studio 示例中随附的 Inter、IBM Plex Mono、Noto Sans CJK SC 子集和 Maple Mono 字体
+工作台随附 [Maple Mono CN v7.9](https://github.com/subframe7536/maple-font/releases/tag/v7.9) 的 Italic、Medium Italic 和 SemiBold Italic，沿用 SerialArm-Core 的完整 WOFF2 文件，保留中文与英文字符和原生斜体字形
 
 字体按 SIL Open Font License 1.1 分发，版权信息与许可全文随应用保存在 `fonts/OFL.txt`

@@ -1,10 +1,7 @@
-@font-face{font-family:StudioLatin;src:url("/fonts/Inter.woff2") format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-024F}
-@font-face{font-family:StudioPlex;src:url("/fonts/Plex.woff2") format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0000-024F}
-/* The supplied workbench uses upright interface type and a separate Maple wordmark */
-@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Regular"),url("/fonts/Regular.woff2") format("woff2");font-weight:100 449;font-display:swap}
-@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Medium"),url("/fonts/Medium.woff2") format("woff2");font-weight:450 599;font-display:swap}
-@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Bold"),url("/fonts/Bold.woff2") format("woff2");font-weight:600 900;font-display:swap}
-@font-face{font-family:StudioMaple;src:url("/fonts/Maple.woff2") format("woff2");font-style:italic;font-weight:600;font-display:swap}
+/* Use the same native italic faces for Chinese, Latin and code, including offline projects */
+@font-face{font-family:StudioMaple;src:url("/fonts/maple-mono-cn-italic.woff2") format("woff2");font-weight:100 449;font-style:italic;font-display:swap}
+@font-face{font-family:StudioMaple;src:url("/fonts/maple-mono-cn-medium-italic.woff2") format("woff2");font-weight:450 549;font-style:italic;font-display:swap}
+@font-face{font-family:StudioMaple;src:url("/fonts/maple-mono-cn-semibold-italic.woff2") format("woff2");font-weight:550 900;font-style:italic;font-display:swap}
 :root,:root[data-theme=light]{
  --bg:#faf7f3;--canvas:#f5efed;--rose:#e8a9c251;--amber:#eec39054;
  --side:#f8f5f0;--card:#fffdf9;--surface:#fffcf9fa;--subtle:#f2ede7;--wash:#fffdf97d;
@@ -27,10 +24,10 @@
  --selection:#ffdeea18;--input:#ffffff09;
 }
 :root{
- --mono:StudioPlex,StudioHan,monospace;
+ --mono:StudioMaple,monospace;
  --studio-body:15px;--studio-small:13px;--studio-heading:18px;
- --ui:StudioLatin,StudioHan,"PingFang SC","Microsoft YaHei",sans-serif;
- font-family:var(--ui);font-size:var(--studio-body);
+ --ui:StudioMaple,"PingFang SC","Microsoft YaHei",sans-serif;
+ font-family:var(--ui);font-size:var(--studio-body);font-style:italic;font-synthesis:none;
 }
 .app.atil-shell{
  background:radial-gradient(ellipse 65% 74% at 18% 18%,var(--rose),color-mix(in srgb,var(--rose) 72%,transparent) 31%,transparent),
@@ -40,7 +37,7 @@
 .app.atil-shell.compact{--studio-body:14px;--studio-heading:17px;font-size:var(--studio-body)}
 .app.atil-shell :is(.shell,.content-wrap,.content,.page,.studio-workspace){background:transparent}
 .app.atil-shell .shell{flex-direction:row}
-.atil-shell :is(button,input,textarea,select,.file-button){font-family:inherit}
+:is(button,input,textarea,select,option,.file-button){font-family:inherit;font-style:inherit}
 .atil-shell :is(code,pre,kbd,.ros-json-editor){font-family:var(--mono)}
 .atil-shell :is(button,input,select,textarea){accent-color:var(--strong)}
 .atil-shell :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea){background-color:var(--input)}
@@ -65,7 +62,7 @@
 .app.atil-shell .titlebar button{flex:none;font-size:14px;min-height:30px}
 .atil-shell .brand-mini{padding:0 6px 0 0;gap:10px;flex:none}
 .atil-shell .brand-mini>.association-icon{width:32px;height:32px}
-.atil-shell .brand-mini strong{font:italic 600 16px/1.4 StudioMaple,var(--ui);letter-spacing:-.3px}
+.atil-shell .brand-mini strong{font:italic 600 16px/1.4 var(--ui);letter-spacing:-.3px}
 .atil-shell .titlebar .title-button{width:34px;display:flex;align-items:center;justify-content:center;border:0;color:var(--muted);background:transparent}
 .atil-shell .titlebar .title-button:hover:not(:disabled){background:var(--hover);color:var(--text)}
 .atil-shell .titlebar :is(.rail-toggle,.bar-trail button,.bar-robot,.bar-search){height:32px;border-radius:7px;background:none;border:0;padding:0 8px;gap:7px}
@@ -85,7 +82,7 @@
 .atil-shell .bar-space{flex:1;min-width:14px}
 .atil-shell .bar-search{display:flex;align-items:center;color:var(--muted)}
 .atil-shell .bar-search:hover,.atil-shell .bar-robot:hover,.atil-shell .bar-section:hover{background:var(--hover);color:var(--text)}
-.bar-search kbd,.studio-search kbd{font:italic 600 12px/1.5 StudioMaple,var(--mono);border:1px solid var(--control-border);border-radius:5px;padding:1px 6px;color:var(--muted)}
+.bar-search kbd,.studio-search kbd{font:italic 600 12px/1.5 var(--mono);border:1px solid var(--control-border);border-radius:5px;padding:1px 6px;color:var(--muted)}
 .atil-shell .titlebar .window-controls{margin-left:5px}
 .atil-shell .titlebar .window-controls button{width:39px}
 .atil-shell .titlebar .window-controls svg{width:15px;height:15px}
@@ -141,7 +138,7 @@ body:has(.window-controls) .pending-backdrop{top:54px}
 }
 .studio-search::backdrop{background:#211a213f;backdrop-filter:blur(4px)}
 .studio-search .studio-search-field{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line)}
-.studio-search .studio-search-field input{font:500 16px var(--ui);border:none;background:none;flex:1;outline:none;min-width:0;padding:0;box-shadow:none;height:38px}
+.studio-search .studio-search-field input{font:italic 500 16px var(--ui);border:none;background:none;flex:1;outline:none;min-width:0;padding:0;box-shadow:none;height:38px}
 .studio-search button{background:none;border:none;display:flex;align-items:center;padding:4px;gap:12px;font-size:var(--studio-body)}
 .studio-search [role=listbox]{overflow:auto;max-height:min(55vh,430px);padding:7px;overscroll-behavior:contain}
 .studio-search [role=option]{width:100%;justify-content:flex-start;text-align:left;padding:9px 12px}

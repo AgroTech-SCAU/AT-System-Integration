@@ -64,7 +64,7 @@
 .atil-shell .studio-workspace .composer-pane .disclosure-card-title{font-size:13px;font-weight:550}
 .atil-shell .studio-workspace .composer-pane .disclosure-card-summary{font-size:12px;color:var(--muted)}
 .atil-shell .studio-workspace .composer-pane .disclosure-card-content{padding:5px 3px 12px 7px;border:0}
-.atil-shell .studio-workspace .composer-pane .disclosure-card-count{font:12px var(--mono);color:var(--muted);background:none;border:0}
+.atil-shell .studio-workspace .composer-pane .disclosure-card-count{font:italic 12px var(--mono);color:var(--muted);background:none;border:0}
 .atil-shell .studio-workspace .composer-pane :is(.disclosure-card.is-open>.disclosure-card-heading .disclosure-card-title,.wb-phase-data .disclosure-card-title){color:var(--accent)}
 @container composer-graph (max-width:530px){
  .atil-shell .studio-workspace :is(.bw-graph-toolbar kbd,.wb-canvas-hint,.bw-canvas-hint,.wb-bottom-tabs>span){display:none}
