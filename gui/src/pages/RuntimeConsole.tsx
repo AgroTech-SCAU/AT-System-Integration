@@ -3,7 +3,7 @@ import {motion} from 'motion/react'
 import {preferredScrollBehavior,springs} from '../motion'
 import DisclosureCard from '../components/DisclosureCard'
 import DeploymentPanel from './DeploymentPanel'
-import {takeStudioLocation,type StudioLocation} from '../studio-links'
+import {locateStudio,takeStudioLocation,type StudioLocation} from '../studio-links'
 import EventReview from './EventReview'
 import {useRuntimeSource} from './useRuntimeSource'
 import RuntimeDock,{type DockTab} from './runtime-dock'
@@ -283,7 +283,9 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  }
  function hideDock(){setDockOpen(false);dockToggle.current?.focus({preventScroll:true})}
  const editable=statusConnected&&tab==='flow'&&shownSession&&active(shownSession.status)&&shownSession.status!=='STOPPING'
- function openState(stateId:string){sessionStorage.setItem('atil.flow.reveal',JSON.stringify({machineId:machine?.id,stateId}));onNavigate('editor')}
+ function openState(stateId:string){
+  void locateStudio({page:'editor',robotId,machineId:machine?.id||shownSession?.machine_id,stateId})
+ }
  function locateState(eventIndex=-1){
   const entry=shownSession?.events?.[eventIndex]
   setReview(entry&&shownSession?{runId:shownSession.id,sequence:entry.sequence??eventIndex+1}:null)

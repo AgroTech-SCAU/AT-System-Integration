@@ -334,7 +334,7 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  async function deleteMachine(){
   if(!current||busyRef.current||!await confirmDialog(t('删除状态机「{0}」及其保存定义',{0:title}),'删除状态机',true))return
   busyRef.current=true;setBusy('delete');setError('')
-  try{await client.request(`/state-machines/${current.id}`,'DELETE');setMachines(previous=>previous.filter(item=>item.id!==current.id));const next=blankMachine(t);setCurrent(null);setEditor(next);setSavedFingerprint('');setSelected(next.document.initial);setScope('workflow');setEdgeIndex(null);setNotice(t("定义已删除"));setDraftId(newMachineId());resetHistory()}catch(cause){setError(errorMessage(cause,t))}finally{busyRef.current=false;setBusy(null)}
+  try{await client.request(`/state-machines/${current.id}`,'DELETE');setMachines(previous=>previous.filter(item=>item.id!==current.id));const next=blankMachine(t);setCurrent(null);setEditor(next);setSavedFingerprint(fingerprint(next));setSelected(next.document.initial);setScope('workflow');setEdgeIndex(null);setNotice(t("定义已删除"));setDraftId(newMachineId());resetHistory()}catch(cause){setError(errorMessage(cause,t))}finally{busyRef.current=false;setBusy(null)}
  }
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
  useEffect(()=>{
@@ -358,7 +358,7 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    const latest=available?.find(item=>item.id===location?.machineId)||available?.at(-1)
    if(unsaved){setCurrent(null);setDraftId(unsaved.id);setEditor(unsaved.snapshot);setSavedFingerprint('');setSelected(unsaved.snapshot.document.initial);setScope(unsaved.snapshot.document.initial);setNotice(t('已恢复 {0} 的未保存修改',{0:unsaved.snapshot.title}))}
    else if(latest){let next=snapshotOf(latest);const base=fingerprint(next);try{const cached=JSON.parse(localStorage.getItem('agro.hsm.draft.'+latest.id)||'null');if(cached?.base===base&&cached?.snapshot){next=cached.snapshot;setNotice(t('已恢复 {0} 的未保存修改',{0:next.title}))}}catch{}setCurrent(latest);setEditor(next);setSavedFingerprint(base);setSelected(next.document.states.find(s=>s.parent)?.id||next.document.initial);setScope(next.document.initial)}
-   else{const next=blankMachine(t);setCurrent(null);setEditor(next);setSavedFingerprint('');setSelected(next.document.initial);setScope(next.document.initial)}
+   else{const next=blankMachine(t);setCurrent(null);setEditor(next);setSavedFingerprint(fingerprint(next));setSelected(next.document.initial);setScope(next.document.initial)}
    const recovered=snapshotRef.current.document,recoveredId=unsaved?.id||latest?.id
    if(recovered&&location&&location.machineId===recoveredId){
     if(recovered.states.some(item=>item.id===location?.selected))setSelected(location.selected!)
@@ -446,11 +446,6 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    if(event.key==='F2'){setInspectorOpen(true);requestAnimationFrame(()=>{nameInput.current?.focus();nameInput.current?.select()})}
   };window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown)
  })
- useEffect(()=>{
-  if(!machines.length)return
-  const raw=sessionStorage.getItem('atil.flow.reveal');if(!raw)return
-  void (async()=>{try{const target=JSON.parse(raw),machine=machines.find(item=>item.id===target.machineId);if(!machine)return;sessionStorage.removeItem('atil.flow.reveal');if(!await loadMachine(machine))return;const state=machine.document.states.find(item=>item.id===target.stateId);if(state){setSelected(state.id);setScope(state.parent||machine.document.initial);setReveal(previous=>({id:state.id,nonce:(previous?.nonce||0)+1}))}setInspectorOpen(true)}catch{sessionStorage.removeItem('atil.flow.reveal')}})()
- },[machines.length])
  const ancestors:MachineState[]=[];let cursor=document.states.find(s=>s.id===scope);while(cursor&&ancestors.length<49){ancestors.unshift(cursor);cursor=document.states.find(s=>s.id===cursor?.parent)}
  const selectedPath=statePath(document,selected)
  const stateTransitions=document.transitions.map((edge,index)=>({edge,index})).filter(({edge})=>selectedPath.includes(edge.source)).sort((left,right)=>selectedPath.indexOf(right.edge.source)-selectedPath.indexOf(left.edge.source))
