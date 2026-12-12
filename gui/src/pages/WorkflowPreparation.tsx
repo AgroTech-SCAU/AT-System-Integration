@@ -4,6 +4,7 @@ import {deferNavigation,reportError} from '../components/StudioDialogs'
 import {useLocale} from '../locale'
 import {prepareRobot,type WorkflowPreparation as Workflow} from './prepareRobot'
 import {PreparationSummary} from './runtime-overview'
+import {verifiedStop} from './runtime-model'
 import {waitJob,type Json} from './shared'
 import './workflow-preparation.css'
 
@@ -116,6 +117,7 @@ export default function WorkflowPreparation({preparation}:{preparation:ReturnTyp
  useEffect(()=>{if(!preparation.busy)return;const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[preparation.busy])
  if(!snapshot)return null
  const stopping=snapshot.phase==='stopping',failed=snapshot.phase==='failed',canceled=snapshot.phase==='canceled'
+ const stopped=snapshot.job&&verifiedStop(snapshot.deployment,[snapshot.job],snapshot.job.context?.robot_system_id)
  const error=snapshot.error as {details?:{reason:string}[];message?:string}|null
  const reason=error instanceof ApiError&&error.kind==='offline'?t(snapshot.outcomeUnconfirmed?'连接中断，运行请求结果尚未确认':'无法连接 Studio 服务'):error?.details?.map(item=>t(item.reason)).join(' · ')||error?.message||''
  const measured=snapshot.deployment?.progress
@@ -128,6 +130,6 @@ export default function WorkflowPreparation({preparation}:{preparation:ReturnTyp
   {snapshot.statusUnavailable&&preparation.busy&&<p role="status">{t('准备状态暂时无法更新，保留上次进度；恢复连接后继续观察')}</p>}
   {reason&&<p className="runtime-error" role="alert">{reason}</p>}
   {failed&&preparation.canCancel&&<p>{t('停止未确认时，可到运行台核对设备状态')}</p>}
-  {canceled?<p>{t('本次启动已取消，子系统已停止')}</p>:preparation.busy&&<p>{t('切换任务或离开页面会取消尚未完成的准备')}</p>}
+  {canceled?<p>{t(stopped?'本次启动已取消，子系统已停止':'本次启动已取消，请在运行台核对子系统状态')}</p>:preparation.busy&&<p>{t('切换任务或离开页面会取消尚未完成的准备')}</p>}
  </section>
 }

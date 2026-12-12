@@ -8,13 +8,27 @@ export function preparationFailed(job:Json|null,deployment:Json|null,run:Json|nu
   deployment?.state==='FAILED'&&deployment.progress?.kind===kind&&references.includes(deployment.progress.reference)&&afterRun(deployment.progress.started_at)
 }
 export function canceledPreparation(job:Json|null,jobs:Json[],deployment:Json|null,run:Json|null){
- if(job?.action!=='prepare_subsystems'||job.phase!=='failed'||deployment?.state!=='STOPPED'||deployment.modules?.some((module:Json)=>module.process?.running===true))return false
+ if(job?.action!=='prepare_subsystems'||job.phase!=='failed'||!deployment||!verifiedStop(deployment,jobs,job.context?.robot_system_id))return false
  const started=Date.parse(job.started_at),finished=Date.parse(job.finished_at),context=job.context
  if(!Number.isFinite(started)||!Number.isFinite(finished)||!context?.kind||!context.reference||!context.robot_system_id||deployment.robot_system_id!==context.robot_system_id||run&&(run.status==='UNKNOWN'||run.state==='UNKNOWN'||run.stop_confirmed===false||Date.parse(run.started_at)>=started))return false
- const during=(time:unknown)=>typeof time==='string'&&Date.parse(time)>=started&&Date.parse(time)<=finished
- const matches=(progress:Json)=>progress.kind===context.kind&&progress.reference===context.reference&&progress.robot_system_id===context.robot_system_id
- if(deployment.progress?.phase==='stopped'&&matches(deployment.progress)&&during(deployment.progress.started_at))return true
- return jobs.some(stop=>stop.action==='stop_subsystems'&&stop.phase==='completed'&&stop.context?.robot_system_id===context.robot_system_id&&during(stop.started_at)&&(!stop.result?.progress||matches(stop.result.progress)))
+ const progress=deployment.progress
+ return progress.kind===context.kind&&progress.reference===context.reference&&
+  jobs.some(stop=>stop.action==='stop_subsystems'&&stop.context?.robot_system_id===context.robot_system_id&&
+   stop.result?.progress?.started_at===progress.started_at&&Date.parse(stop.started_at)>=started&&Date.parse(stop.started_at)<=finished)
+}
+// The service omits stopped processes from the list, including before the first run.
+// Match the stop receipt to the current deployment progress, not just an empty list.
+export function verifiedStop(deployment:Json|null,jobs:Json[],robotId?:string,expectedJobId?:string){
+ if(!robotId||deployment?.robot_system_id!==robotId||deployment.state!=='STOPPED'||!Array.isArray(deployment.modules))return false
+ const progress=deployment.progress
+ if(progress?.phase!=='stopped'||progress.robot_system_id!==robotId||!progress.started_at||
+    deployment.modules.some((row:Json)=>row.state!=='STOPPED'||row.process?.running!==false))return false
+ const latest=jobs.filter(job=>job.action==='stop_subsystems'&&job.context?.robot_system_id===robotId)
+  .sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))[0]
+ if(!latest||expectedJobId&&latest.id!==expectedJobId||latest.phase!=='completed')return false
+ const result=latest.result
+ return result?.state==='STOPPED'&&result.robot_system_id===robotId&&result.progress?.phase==='stopped'&&
+  result.progress.started_at===progress.started_at&&result.progress.kind===progress.kind&&result.progress.reference===progress.reference
 }
 export function matchingPreparation(jobs:Json[],kind:string,reference:string|string[],robotId?:string){
  return jobs.filter(job=>job.action==='prepare_subsystems'&&job.context?.kind===kind&&(Array.isArray(reference)?reference.includes(job.context.reference):job.context.reference===reference)&&
