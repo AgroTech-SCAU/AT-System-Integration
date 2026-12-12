@@ -19,6 +19,7 @@ from .runtime import LocalProcessManager, SnapshotStore, load_system
 from .task_records import TaskStore
 
 ACTIVE = {'ACCEPTED', 'RUNNING', 'CANCELING'}
+ROS_CANCEL_GRACE_S = 10.0
 
 
 class TaskStart(ContractModel):
@@ -103,9 +104,14 @@ class TaskManager:
             return self.ros_operations.cancel(identity)
         return self.runtime.engine.cancel(identity)
 
-    def status(self, identity):
+    def progress(self, identity):
+        """Read current state without reloading the full event log and frozen tree."""
         status = self.store.status(identity)
         status['operations'] = self._operations(identity)
+        return status
+
+    def status(self, identity):
+        status = self.progress(identity)
         status['events'] = self.store.events(identity)
         status['snapshot'] = self.store.snapshot(identity)
         return status
@@ -330,6 +336,64 @@ class TaskManager:
             self.store.event(identity, {'type': 'operations_changed', 'operations': operations})
         return signature
 
+    async def _confirm_ros_cancel(self, identity, report, operations):
+        """A local broker deadline can precede the action server's cancel result."""
+        if (report.get('task_run_id') != identity or report.get('dispatch_stopped') is not True
+                or report.get('stop_confirmed') is not False
+                or report.get('tree_state') != 'IDLE' or report.get('error')):
+            return False
+        expected = {}
+        expired = set()
+        for entry in report.get('operations', []):
+            key = entry.get('operation_id')
+            snapshot = entry['snapshot']
+            if (not key or not key.startswith('rosop_') or key in expected
+                    or key != snapshot.get('operation_id') or not entry.get('node_id')):
+                return False
+            expected[key] = entry
+            if snapshot['state'] == 'UNKNOWN':
+                if (entry.get('cancel_requested') is not True or snapshot.get('stop_state') != 'UNCONFIRMED'
+                        or (snapshot.get('error') or {}).get('code') != 'cancel_stop_unconfirmed'):
+                    return False
+                expired.add(key)
+            elif (snapshot['state'] not in ('SUCCEEDED', 'FAILED', 'CANCELED')
+                  or snapshot.get('stop_state') not in ('CONFIRMED', 'NOT_APPLICABLE')):
+                return False
+        if not expired:
+            return False
+
+        # Re-read the task's own ledger only. Neither feedback nor an unrelated
+        # operation at the same node can establish that this goal has stopped.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + ROS_CANCEL_GRACE_S
+        while len(operations) == len(expected) and {op['operation_id'] for op in operations} == expected.keys():
+            pending = False
+            for op in operations:
+                key = op['operation_id']
+                entry = expected[key]
+                if (op.get('task_run_id') != identity or op.get('node_id') != entry['node_id']
+                        or op.get('previous_session') is not False):
+                    return False
+                if key not in expired:
+                    if (op['state'] != entry['snapshot']['state']
+                            or op['stop_state'] != entry['snapshot']['stop_state']):
+                        return False
+                elif (op.get('cancel_requested') is not True or op.get('cancel_accepted') is not True
+                      or op.get('error')):
+                    return False
+                elif op['state'] == 'CANCELING':
+                    pending = True
+                elif (op['state'] != 'CANCELED' or op['stop_state'] != 'CONFIRMED'
+                      or op.get('terminal_received') is not True):
+                    return False
+            if not pending:
+                return True
+            await asyncio.sleep(.05)
+            if loop.time() >= deadline:
+                return False
+            operations = self._operations(identity)
+        return False
+
     async def _watch(self, identity, epoch):
         process = self.processes[identity]
         previous = None
@@ -353,7 +417,7 @@ class TaskManager:
                         self.store.event(identity, {'type': 'tree_changed', 'report': report})
                 await asyncio.sleep(.02)
             await process.wait()
-            self._collect(identity, previous)
+            previous = self._collect(identity, previous)
             report_path = self.directory / identity / 'state.json'
             report = json.loads(report_path.read_text()) if report_path.exists() else {}
             status = self.store.status(identity)
@@ -372,6 +436,11 @@ class TaskManager:
             unknown = abnormal or any(o['state']=='UNKNOWN' for o in operations) or any(o['snapshot']['state']=='UNKNOWN' for o in report.get('operations', []))
             stopped = all(o['stop_state']!='UNCONFIRMED' and o['state'] not in ('ACCEPTED','RUNNING','CANCELING') for o in operations)
             stopped = stopped and (abnormal or report.get('stop_confirmed', False))
+            if (not abnormal and unknown and status.get('task_run_id') == identity
+                    and status['state'] == 'CANCELING' and status['cancel_requested']
+                    and await self._confirm_ros_cancel(identity, report, operations)):
+                self._collect(identity, previous)
+                unknown, stopped = False, True
             status.update(tree_state=report.get('tree_state', 'IDLE'), nodes=report.get('nodes', []), node_events=report.get('node_events',[]),event_sequence=report.get('event_sequence',0),stop_confirmed=stopped)
             if unknown or not stopped:
                 status['state'] = 'UNKNOWN'
