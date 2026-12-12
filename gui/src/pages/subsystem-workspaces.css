@@ -78,3 +78,17 @@
 .iw-provider-check>div{flex:1 1 300px}
 .iw-provider-check small{flex-basis:100%;font-size:11px;color:var(--muted)}
 .iw-provider-check button{display:inline-flex;gap:4px;align-items:center;font-size:12px}
+
+.iw-resource-pane:not([hidden]){display:flex;flex:1;min-width:0;min-height:0}
+.iw-provider-check button[aria-pressed=true]{background:transparent;border-color:var(--accent);color:var(--text)}
+.iw-declaration-filter,.iw-discovery-scope>div{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;min-width:0}
+.iw-declaration-filter{margin:14px 0;font-size:var(--studio-small,12px)}
+.iw-declaration-filter span,.iw-discovery-scope small{color:var(--muted)}
+.iw-declaration-filter button,.iw-discovery-scope button{margin-left:auto}
+.iw-discovery-scope{display:grid;gap:6px;font-size:var(--studio-small,12px);padding:6px 20px;border-bottom:1px solid var(--line);max-height:24vh;overflow:auto;flex:none}
+.iw-discovery-scope code{overflow-wrap:anywhere;color:var(--text)}
+.iw-discovery-scope small{font-size:inherit;font-variant-numeric:tabular-nums}
+.iw-object-cards .disclosure-card-heading{flex-wrap:wrap}
+.iw-object-cards .disclosure-card-toggle{flex-basis:min(265px,100%)}
+.iw-object-cards .disclosure-card-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:1024px){.iw-object-cards .disclosure-card-actions{padding:0 12px 12px 40px}}

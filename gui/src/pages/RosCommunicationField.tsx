@@ -8,8 +8,8 @@ import {AnchoredPopover} from '../components/AnchoredPopover'
 import {Icon} from '../components/Icon'
 import {useLocale} from '../locale'
 
-export type RosEndpoint={name:string;types:string[];kind:'topic'|'service'|'action'}
-type Graph={topics:RosEndpoint[];services:RosEndpoint[];actions:RosEndpoint[];connected:boolean}
+import {endpointsOf,publishObservation,withinScope,type Endpoint as RosEndpoint,type Connection,type Graph} from './ros-discovery'
+export type {RosEndpoint}
 export default function RosCommunicationField({client,robotId,kind,rosType,value,onChange,disabled=false,available,online=false,offline,workspaceIds,autoSelect=false}:{client:ApiClient;robotId?:string;kind:string;rosType:string;value:string;onChange:(value:string)=>void;disabled?:boolean;available?:RosEndpoint[];online?:boolean;offline?:OfflineEndpoint[];workspaceIds?:string[];autoSelect?:boolean}){
   const {t}=useLocale(),alive=useRef(true)
   const [anchor,setAnchor]=useState<HTMLButtonElement|null>(null),[query,setQuery]=useState('')
@@ -20,11 +20,10 @@ export default function RosCommunicationField({client,robotId,kind,rosType,value
   const key='atil.graph.'+(robotId||'current')
   const group=kind==='action'?'action':kind==='service'?'service':'topic'
   const label=t(group==='action'?'Action 通信名称':group==='service'?'服务通信名称':'话题通信名称')
-  function unpack(graph:Graph):RosEndpoint[]{return [...(graph.actions||[]).map(item=>({...item,kind:'action' as const})),...(graph.services||[]).map(item=>({...item,kind:'service' as const})),...(graph.topics||[]).map(item=>({...item,kind:'topic' as const}))]}
   useEffect(()=>{
     alive.current=true;setDiscovered(false);setAttempted(false);setEndpoints([]);setNotice('')
-    try{const cached=JSON.parse(localStorage.getItem(key)||'null');if(cached)setEndpoints(unpack(cached))}catch{}
-    const receive=(event:Event)=>{const result=(event as CustomEvent<{key:string;graph:Graph}>).detail;if(result.key===key){setEndpoints(unpack(result.graph));setAttempted(true);setDiscovered(result.graph.connected)}}
+    try{const cached=JSON.parse(localStorage.getItem(key)||'null');if(cached)setEndpoints(endpointsOf(cached))}catch{}
+    const receive=(event:Event)=>{const result=(event as CustomEvent<{key:string;graph:Graph}>).detail;if(result.key===key){setEndpoints(endpointsOf(result.graph));setAttempted(true);setDiscovered(result.graph.connected)}}
     window.addEventListener('agro:ros:discovered',receive)
     return()=>{alive.current=false;window.removeEventListener('agro:ros:discovered',receive)}
   },[client,key])
@@ -46,8 +45,12 @@ export default function RosCommunicationField({client,robotId,kind,rosType,value
     try{
       const graph=await client.request<Graph>('/ros/interfaces')
       if(!alive.current)return
-      if(graph.connected){setEndpoints(unpack(graph));setDiscovered(true);localStorage.setItem(key,JSON.stringify(graph));window.dispatchEvent(new CustomEvent('agro:ros:discovered',{detail:{key,graph}}));setNotice(t('观测于 {0}',{0:new Date().toLocaleTimeString()}))}
-      else{setDiscovered(false);setNotice(t('当前无法发现在线接口，仍可离线填写通信名称'))}
+      const saved=await client.request<Connection>('/ros/connection')
+      if(!alive.current)return
+      if(!graph.connected){setNotice(t('当前无法发现在线接口，仍可离线填写通信名称'));return}
+      if(!withinScope(saved,graph.connection)){setNotice(t('扫描范围已变化，请重新扫描'));return}
+      publishObservation(key,{...graph,observedAt:Date.now()})
+      setNotice(t('观测于 {0}',{0:new Date().toLocaleTimeString()})+' · Domain '+saved.domain_id+' · '+saved.namespace)
     }catch{if(alive.current){setDiscovered(false);setNotice(t('当前无法发现在线接口，仍可离线填写通信名称'))}}
     finally{if(alive.current)setBusy(false)}
   }

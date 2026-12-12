@@ -20,15 +20,16 @@ function OfflineTaskCreate({endpoint,moduleId,disabled,onCreate,onError}:{endpoi
   <AnimatePresence>{anchor&&<AnchoredPopover anchor={anchor} role="dialog" label={t('选择话题任务方式')} align="end" className="iw-task-kind-options" onClose={()=>setAnchor(null)}><strong>{t('选择话题任务方式')}</strong><code>{endpoint.name}</code><p>{t(endpoint.role==='publisher'?'此节点发布消息，可选择等待接收':endpoint.role==='subscriber'?'此节点订阅消息，可选择发布一次或持续发布':'请明确任务如何使用此话题')}</p>{([{kind:'publish_once',label:'发布一次话题消息',hint:'发送一次后完成，不代表设备动作完成'},{kind:'publish_periodic',label:'持续发布话题消息',hint:'持续发送，退出状态或取消任务时停止'},{kind:'subscribe_wait',label:'等待话题消息',hint:'等待收到符合条件的消息'}] as const).map(choice=><button type="button" disabled={disabled} key={choice.kind} onClick={()=>create(choice.kind)}><span><strong>{t(choice.label)}</strong><small>{t(choice.hint)}</small></span><Icon name="chevron-right"/></button>)}</AnchoredPopover>}</AnimatePresence>
  </>
 }
-export default function OfflineCommunications({client,workspaceId,epoch,onUpdate,onError,onCreateTask,disabled,open,onOpenChange}:{client:ApiClient;workspaceId:string;epoch:unknown;onUpdate:(data:Record<string,unknown>)=>Promise<void>;onError:(error:unknown)=>void;onCreateTask?:CreateTask;disabled:boolean;open?:boolean;onOpenChange?:(open:boolean)=>void}){
- const {t}=useLocale(),[scan,setScan]=useState<Scan|null>(null),[query,setQuery]=useState(''),[args,setArgs]=useState<Record<string,string>>({}),[moduleEpoch,setModuleEpoch]=useState(0),[readFailed,setReadFailed]=useState(false)
+export default function OfflineCommunications({query,setQuery,roleFilter,onResetRole,onObserve,client,workspaceId,epoch,onUpdate,onError,onCreateTask,disabled,open,onOpenChange}:{query:string;setQuery:(value:string)=>void;roleFilter:'all'|'server'|'client';onResetRole:()=>void;onObserve:(endpoint:OfflineEndpoint)=>void;client:ApiClient;workspaceId:string;epoch:unknown;onUpdate:(data:Record<string,unknown>)=>Promise<void>;onError:(error:unknown)=>void;onCreateTask?:CreateTask;disabled:boolean;open?:boolean;onOpenChange?:(open:boolean)=>void}){
+ const {t}=useLocale(),[scan,setScan]=useState<Scan|null>(null),[args,setArgs]=useState<Record<string,string>>({}),[moduleEpoch,setModuleEpoch]=useState(0),[readFailed,setReadFailed]=useState(false)
  useEffect(()=>{const controller=new AbortController();setScan(null);setReadFailed(false);void client.request<Scan>('/ros/interface-workspaces/'+workspaceId+'/communications','GET',undefined,controller.signal).then(result=>{if(!controller.signal.aborted){setScan(result);setArgs(result.arguments)}}).catch(error=>{if(!controller.signal.aborted){setReadFailed(true);onError(error)}});return()=>controller.abort()},[client,workspaceId,epoch,moduleEpoch])
  useEffect(()=>{const changed=()=>setModuleEpoch(value=>value+1);window.addEventListener('agro:modules:changed',changed);return()=>window.removeEventListener('agro:modules:changed',changed)},[])
  const profile=scan?.profiles.find(item=>item.id===scan.profile),module=scan?.module_profiles?.find(item=>item.id===scan.selected_module_id)
  const linked=!!scan?.selected_module_id
  const parameters=[...(profile?.arguments||[]).map(item=>({...item,label:item.name})),...(scan?.missing_parameters||[])]
- const visible=scan?.endpoints.slice().sort((a,b)=>(a.status==='resolved'?0:1)-(b.status==='resolved'?0:1)||a.name.localeCompare(b.name)).filter(item=>(item.name+' '+item.ros_type+' '+item.node).toLowerCase().includes(query.toLowerCase()))||[]
  const {clientOnly}=offlineProviders(scan?.endpoints||[])
+ const visible=scan?.endpoints.filter(item=>roleFilter==='all'||(roleFilter==='server'?
+  item.kind!=='topic'&&item.role==='server'&&item.status==='resolved'&&item.ros_type&&item.name:clientOnly(item))).sort((a,b)=>(a.status==='resolved'?0:1)-(b.status==='resolved'?0:1)||a.name.localeCompare(b.name)).filter(item=>(item.name+' '+item.ros_type+' '+item.node).toLowerCase().includes(query.toLowerCase()))||[]
  const pending=scan?.endpoints.filter(item=>item.status!=='resolved').length||0
  const sourceLabel=module?.name||profile?.label||t(linked?'关联的启动模块已不可用，请重新选择':'源码声明')
  const source=scan?.selected_module_id?'module:'+scan.selected_module_id:scan?.profile?'profile:'+scan.profile:'source'
@@ -47,8 +48,16 @@ export default function OfflineCommunications({client,workspaceId,epoch,onUpdate
     {parameters.map(arg=><label className="field" key={arg.name}><span>{arg.label}</span><input disabled={disabled} value={args[arg.name]??String(arg.value??'')} placeholder={t('填写此参数后离线解析')} onChange={event=>setArgs(old=>({...old,[arg.name]:event.target.value}))}/></label>)}
     <button disabled={disabled} onClick={()=>void onUpdate({communication_arguments:args}).catch(onError)}>{t('应用并重新解析')}</button>
    </DisclosureCard>}
-   <div className="ros-search iw-card-search"><input aria-label={t('搜索通信名称或接口类型')} placeholder={t('搜索通信名称或接口类型')} value={query} onChange={event=>setQuery(event.target.value)}/></div>
-   <div className="iw-object-cards">{visible.map(item=><DisclosureCard key={item.id} title={<code>{item.name||item.expression}</code>} summary={<span>{item.kind==='action'?'Action':item.kind==='service'?'Service':'Topic'} · {role(item)} · {item.ros_type||t('接口类型待确认')}</span>} status={<span className={item.status==='resolved'&&!clientOnly(item)?'iw-ready':'iw-pending'}>{t(clientOnly(item)?'仅客户端':item.status==='resolved'?'已解析':item.status==='conflict'?'名称冲突':'待补充')}</span>} actions={onCreateTask&&<OfflineTaskCreate endpoint={item} moduleId={module?.workspace_id===workspaceId?module.id:undefined} disabled={disabled} onCreate={onCreateTask} onError={onError}/>}>
+   {roleFilter!=='all'&&<div className="iw-declaration-filter">
+    <strong>{t(roleFilter==='server'?'已解析的服务端声明':'没有同名同类型服务端的客户端')}</strong>
+    <span>{t('显示 {0} 条声明',{0:visible.length})}</span>
+    <button onClick={onResetRole}>{t('显示全部角色')}</button>
+   </div>}
+   <div className="ros-search iw-card-search"><input data-studio-field="declarations" aria-label={t('搜索通信名称或接口类型')} placeholder={t('搜索通信名称或接口类型')} value={query} onChange={event=>setQuery(event.target.value)}/></div>
+   <div className="iw-object-cards">{visible.map(item=><DisclosureCard key={item.id} title={<code>{item.name||item.expression}</code>} summary={<span>{item.kind==='action'?'Action':item.kind==='service'?'Service':'Topic'} · {role(item)} · {item.ros_type||t('接口类型待确认')}</span>} status={<span className={item.status==='resolved'&&!clientOnly(item)?'iw-ready':'iw-pending'}>{t(clientOnly(item)?'仅客户端':item.status==='resolved'?'已解析':item.status==='conflict'?'名称冲突':'待补充')}</span>} actions={<>
+      {item.status==='resolved'&&item.name&&item.ros_type&&<button type="button" disabled={disabled} onClick={()=>onObserve(item)}>{t('在线对照')}</button>}
+      {onCreateTask&&<OfflineTaskCreate endpoint={item} moduleId={module?.workspace_id===workspaceId?module.id:undefined} disabled={disabled} onCreate={onCreateTask} onError={onError}/>}
+     </>}>
     {clientOnly(item)&&<p className="iw-pending">{t('可创建任务草稿，运行前请在其他工作区或外部节点确认同名同类型的服务端')}</p>}
     <p>{role(item)} · {item.node||t('节点名称待确认')}</p>{item.reason&&<p>{item.reason}</p>}{onCreateTask&&offlineTaskIssue(item)&&!item.reason&&<p className="iw-pending">{t(offlineTaskIssue(item))}</p>}<p><code>{item.source}:{item.line}</code></p>{item.configuration.map((source,index)=><p key={index}>{source}</p>)}
    </DisclosureCard>)}</div>
