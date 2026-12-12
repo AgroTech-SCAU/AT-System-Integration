@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from agro_runtime.configuration import WorkspaceStore
 from agro_runtime.control import ResourcePool
+from agro_runtime.errors import ContractValidationError
 from agro_runtime.ros_interfaces import InterfaceLibrary
 from agro_runtime.ros_operations import RosOperations
 from agro_runtime.ros_tasks import RosTasks
@@ -18,6 +19,8 @@ SCHEMAS = InterfaceLibrary(None, 'test').compile({
     TYPES['service']: '---\n' + RESULT_FIELDS,
     TYPES['action']: '---\n' + RESULT_FIELDS + '---\nstring stage',
 }, saved_definitions=False)
+OBSERVATION = {'joint_names': ['joint_a']}
+STATIONARY = {'state': 'SUCCEEDED', 'response': {'stationary': True, 'after_ns': 120}}
 
 
 class RosOutcomesTest(unittest.IsolatedAsyncioTestCase):
@@ -30,6 +33,8 @@ class RosOutcomesTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.tasks.close)
         self.env = self.tasks.environments
         self.env.snapshot = Mock(return_value={})
+        self.env.compute = Mock(return_value=STATIONARY)
+        self.env.call = Mock()
         self.tasks._execute = Mock()
         clock = SimpleNamespace(now=lambda: 0.0, clock_domain='test')
         self.resources = ResourcePool(clock)
@@ -85,6 +90,86 @@ class RosOutcomesTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['state'], 'FAILED')
         self.assertEqual(result['error']['code'], 'completion_condition_failed')
         self.assertIn('无数据', result['error']['reason'])
+
+    async def test_negative_stop_field_cannot_be_overridden_by_static_joints(self):
+        response = dict(success=True, stopped=False, message='执行器仍在工作', manifest='partial.yaml')
+        result = await self.execute('action', dict(state='UNKNOWN', terminal_received=True,
+                                                   terminal_state='SUCCEEDED', stop_confirmed=False,
+                                                   response=response, error={'code': 'stop_unconfirmed',
+                                                                             'reason': response['message']}),
+                                    stop_confirmation_field='stopped', stop_observation=OBSERVATION)
+        identity = result['operation_id']
+        self.assertEqual(result['state'], 'UNKNOWN')
+        self.assertEqual(result['stop_state'], 'UNCONFIRMED')
+        self.assertIn('stopped', result['error']['reason'])
+        self.assertEqual(result['result']['extensions']['response'], response)
+        self.assertEqual(result['result']['output'], {})
+        self.assertTrue(self.resources.unavailable)
+        with self.assertRaisesRegex(ContractValidationError, 'recovery_service_required'):
+            await self.operations.confirm_stop(identity)
+        self.env.compute.assert_not_called()
+        evidence = {'service': '/check_stop'}
+        self.env.call.return_value = {'state': 'SUCCEEDED', 'response': {'success': False}}
+        with self.assertRaisesRegex(ContractValidationError, 'stop_unconfirmed'):
+            await self.operations.confirm_stop(identity, evidence)
+        self.assertTrue(self.resources.unavailable)
+        self.env.call.return_value = {'state': 'SUCCEEDED', 'response': {'success': True}}
+        self.env.compute.return_value = {'state': 'SUCCEEDED', 'response': {'stationary': False}}
+        with self.assertRaisesRegex(ContractValidationError, 'stop_unconfirmed'):
+            await self.operations.confirm_stop(identity, evidence)
+        self.assertTrue(self.resources.unavailable)
+        self.env.compute.return_value = STATIONARY
+        recovered = await self.operations.confirm_stop(identity, evidence)
+        self.assertEqual(recovered['state'], 'FAILED')
+        self.assertEqual(recovered['stop_state'], 'CONFIRMED')
+        self.assertEqual(recovered['result'], result['result'])
+        self.assertTrue(recovered['recovery']['response']['success'])
+        self.assertTrue(recovered['recovery']['observation']['stationary'])
+        self.assertFalse(self.resources.unavailable)
+
+    async def test_missing_explicit_evidence_holds_resources(self):
+        result = await self.execute('action', dict(state='SUCCEEDED', terminal_received=True,
+                                                   response={'success': True, 'manifest': 'run.yaml'}),
+                                    stop_confirmation_field='stopped')
+        self.assertEqual(result['state'], 'UNKNOWN')
+        self.assertTrue(self.resources.unavailable)
+
+    async def test_measurement_cannot_undo_an_output_contract_failure(self):
+        result = await self.execute('action', dict(state='FAILED', terminal_received=True,
+                                                   terminal_state='SUCCEEDED', stop_confirmed=True,
+                                                   response=dict(success=True, stopped=True, manifest='run.yaml'),
+                                                   error={'code': 'output_semantics', 'reason': '采样已过期'}),
+                                    stop_confirmation_field='stopped', stop_observation=OBSERVATION)
+        self.env.compute.assert_called_once()
+        self.assertEqual(result['state'], 'FAILED')
+        self.assertEqual(result['error']['code'], 'output_semantics')
+        self.assertEqual(result['result']['output'], {})
+        self.assertFalse(self.resources.unavailable)
+
+    async def test_observation_without_explicit_field_can_settle_an_aborted_goal(self):
+        result = await self.execute('action', dict(state='UNKNOWN', terminal_received=True,
+                                                   terminal_state='FAILED', stop_confirmed=False,
+                                                   response=dict(manifest='partial.yaml'),
+                                                   error={'code': 'stop_unconfirmed', 'reason': '目标中止'}),
+                                    stop_observation=OBSERVATION)
+        self.assertEqual(result['state'], 'FAILED')
+        self.assertEqual(result['error']['code'], 'action_failed')
+        self.assertFalse(self.resources.unavailable)
+
+    async def test_positive_field_still_requires_configured_observation(self):
+        self.env.compute.return_value = {'state': 'FAILED', 'error': {'reason': '反馈过期'}}
+        response = dict(success=True, stopped=True, manifest='run.yaml')
+        result = await self.execute('action', dict(state='SUCCEEDED', terminal_received=True,
+                                                   stop_confirmed=True, response=response),
+                                    stop_confirmation_field='stopped', stop_observation=OBSERVATION)
+        self.assertEqual(result['state'], 'UNKNOWN')
+        self.assertIn('反馈过期', result['error']['reason'])
+        self.assertTrue(self.resources.unavailable)
+        self.env.compute.return_value = STATIONARY
+        recovered = await self.operations.confirm_stop(result['operation_id'])
+        self.env.call.assert_not_called()
+        self.assertEqual(recovered['state'], 'FAILED')
+        self.assertFalse(self.resources.unavailable)
 
 
 if __name__ == '__main__':

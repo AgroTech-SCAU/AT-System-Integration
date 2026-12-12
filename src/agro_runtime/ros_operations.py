@@ -11,7 +11,7 @@ from .errors import ContractValidationError, fail, parse
 from .models import ResourceRequirement, StopState, TypeDescriptor
 from .control import RobotMode
 from .registry import _values
-from .ros_tasks import prepared_task
+from .ros_tasks import missing_stop_confirmation, prepared_task, stationary_confirmed
 
 ACTIVE = {'ACCEPTED', 'RUNNING', 'CANCELING'}
 
@@ -223,8 +223,15 @@ class RosOperations:
             if not isinstance(service,str) or not __import__('re').fullmatch(r'/[A-Za-z_][A-Za-z0-9_/]*',service):
                 fail('$.service','recovery_service_required','跨会话恢复需要能确认没有活动目标且设备已停止的核对服务')
         observation = definition.get('stop_observation')
+        response = (record['snapshot'].get('result') or {}).get('extensions', {}).get('response', {})
+        need_observation = bool(observation) and not previous_session
+        need_service = not need_observation or missing_stop_confirmation(definition, response)
+        if need_observation and not record['snapshot'].get('terminal_received'):
+            fail('$.operation','terminal_unconfirmed','尚未收到动作终态，仅有静止反馈不能证明目标已经结束')
         if not service and not observation:
             fail('$.operation','missing_recovery_service','任务未配置设备停止确认服务')
+        if need_service and not service:
+            fail('$.service', 'recovery_service_required', '动作结果未确认停止，需提供独立的停止核对服务')
         if any(v['snapshot']['state'] in ACTIVE and v['definition'].get('robot_system_id') == definition.get('robot_system_id') for v in self.store.list('ros_operation')):
             fail('$.operation','operation_active','请先停止当前机器人的其他任务')
         with self.ros_tasks.environments.lock:
@@ -234,15 +241,25 @@ class RosOperations:
         task = {'kind':'service','interface':service,'ros_type':'std_srvs/srv/Trigger','payload':{},'timeout_s':5,
                 '_ros_domain':definition.get('_ros_domain',self.ros_tasks.connection()['domain_id']),
                 '_use_sim_time':definition.get('_use_sim_time',self.ros_tasks.connection().get('use_sim_time',False))}
-        if observation and not previous_session:
-            if not record['snapshot'].get('terminal_received'):
-                fail('$.operation','terminal_unconfirmed','尚未收到动作终态，仅有静止反馈不能证明目标已经结束')
-            result=await asyncio.to_thread(self.ros_tasks.environments.compute,config,{'operation':'wait_stationary','payload':observation,'timeout_s':observation.get('timeout_s',5),'_ros_domain':task['_ros_domain'],'_use_sim_time':task['_use_sim_time']},threading.Event())
-        else:
-            result = await asyncio.to_thread(self.ros_tasks.environments.call,config,{'op':'run','task':task},threading.Event())
-        if result.get('state') != 'SUCCEEDED' or (previous_session or not observation) and result.get('response',{}).get('success') is not True:
-            fail('$.operation','stop_unconfirmed',result.get('response',{}).get('message') or '设备尚未确认停止，资源占用继续保留')
-        snapshot = self._update(identity,state='FAILED',stop_state='CONFIRMED',recovery={'previous_session':previous_session,'note':evidence.get('note',''),'service':service,'response':result.get('response',{})},error={'code':'stop_recovered','reason':'设备已确认停止，可重新发起任务','retryable':False})
+        recovery = {'previous_session': previous_session, 'note': evidence.get('note', ''),
+                    'service': service if need_service else None}
+        if need_service:
+            result = await asyncio.to_thread(self.ros_tasks.environments.call, config,
+                                             {'op': 'run', 'task': task}, threading.Event())
+            if result.get('state') != 'SUCCEEDED' or result.get('response', {}).get('success') is not True:
+                fail('$.operation', 'stop_unconfirmed',
+                     result.get('response', {}).get('message') or '设备尚未确认停止，资源占用继续保留')
+            recovery['response'] = result['response']
+        if need_observation:
+            check = {'operation': 'wait_stationary', 'payload': observation, 'timeout_s': observation.get('timeout_s', 5),
+                     '_ros_domain': task['_ros_domain'], '_use_sim_time': task['_use_sim_time']}
+            measured = await asyncio.to_thread(self.ros_tasks.environments.compute, config, check, threading.Event())
+            if not stationary_confirmed(measured):
+                fail('$.operation', 'stop_unconfirmed',
+                     (measured.get('error') or {}).get('reason') or '关节停止尚未确认，资源占用继续保留')
+            recovery['observation' if need_service else 'response'] = measured['response']
+        snapshot = self._update(identity, state='FAILED', stop_state='CONFIRMED', recovery=recovery,
+                                error={'code':'stop_recovered','reason':'设备已确认停止，可重新发起任务','retryable':False})
         resources = [parse(ResourceRequirement,r) for r in definition.get('resources',[])]
         self.context.engine.control.resources.settle(identity,resources,StopState.CONFIRMED)
         task_id = record['task_run_id']
