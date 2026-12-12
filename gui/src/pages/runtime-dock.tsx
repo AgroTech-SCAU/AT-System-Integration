@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {motion} from 'motion/react'
-import {springs, useStudioReduced} from '../motion'
+import {isComposingKey, springs, useStudioReduced} from '../motion'
 import {useLocale} from '../locale'
 import {Icon} from '../components/Icon'
 import './runtime-dock.css'
@@ -25,6 +25,19 @@ export default function RuntimeDock({children,panes,current,onSelect,visible,onC
  useLayoutEffect(()=>{setFocus('')},[visible,scope])
  const narrow=size.width<810,below=bottom||narrow,key=below?'height':'width'
  const expanded=focus===scope&&visible
+ const drag=useRef<{id:number;node:HTMLDivElement;origin:number;initial:number;before:typeof ratio}|null>(null)
+ function cancelResize(){
+  const start=drag.current
+  if(!start)return
+  drag.current=null
+  if(start.node.hasPointerCapture(start.id))start.node.releasePointerCapture(start.id)
+  setRatio(start.before)
+ }
+ useLayoutEffect(()=>{
+  cancelResize()
+  window.addEventListener('blur',cancelResize)
+  return()=>window.removeEventListener('blur',cancelResize)
+ },[key,visible,scope,expanded])
  const extent=Math.max(0,size[key]-33),minimum=Math.min(extent/2,below?160:334)
  const maximum=Math.max(minimum,extent-Math.min(extent/2,below?185:435))
  const clamp=(px:number)=>Math.round(Math.max(minimum,Math.min(maximum,px)))
@@ -41,14 +54,23 @@ export default function RuntimeDock({children,panes,current,onSelect,visible,onC
    aria-label={t('调整对照区大小')} aria-orientation={below?'horizontal':'vertical'}
    aria-valuemin={Math.round(minimum)} aria-valuemax={Math.round(maximum)} aria-valuenow={pixels}
    onDoubleClick={()=>setRatio({width:.395,height:.46})}
-   onPointerDown={e=>{if(e.button===0)e.currentTarget.setPointerCapture(e.pointerId)}}
-   onPointerMove={e=>{
-    if(!e.currentTarget.hasPointerCapture(e.pointerId))return
-    const bounds=space.current!.getBoundingClientRect()
-    resize((below?bounds.bottom-e.clientY:bounds.right-e.clientX)-6)
+   onPointerDown={e=>{
+    if(e.button!==0||drag.current)return
+    e.currentTarget.focus({preventScroll:true})
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current={id:e.pointerId,node:e.currentTarget,origin:below?e.clientY:e.clientX,initial:pixels,before:ratio}
    }}
+   onPointerMove={e=>{
+    const start=drag.current
+    if(start?.id===e.pointerId)resize(start.initial+start.origin-(below?e.clientY:e.clientX))
+   }}
+   onPointerUp={e=>{if(drag.current?.id===e.pointerId)drag.current=null}}
+   onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId)cancelResize()}}
+   onPointerCancel={e=>{if(drag.current?.id===e.pointerId)cancelResize()}}
    onKeyDown={e=>{
-    if(e.key==='Home')resize(minimum)
+    if(isComposingKey(e))return
+    if(e.key==='Escape'&&drag.current)cancelResize()
+    else if(e.key==='Home')resize(minimum)
     else if(e.key==='End')resize(maximum)
     else if(e.key===(below?'ArrowUp':'ArrowLeft'))resize(pixels+24)
     else if(e.key===(below?'ArrowDown':'ArrowRight'))resize(pixels-24)
@@ -59,7 +81,7 @@ export default function RuntimeDock({children,panes,current,onSelect,visible,onC
    hidden={!visible} style={{flexBasis:expanded?'100%':pixels}}
    initial={false} layout={visible&&!narrow?'position':false} layoutDependency={[below,expanded].join(':')}
    transition={reduced?{duration:0}:springs.panel}
-   onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented&&!(event.target as HTMLElement).closest('dialog,input,textarea,[role=menu]')){if(expanded)setFocus('');else close()}}}>
+   onKeyDown={event=>{if(event.key==='Escape'&&!isComposingKey(event)&&!event.defaultPrevented&&!(event.target as HTMLElement).closest('dialog,input,textarea,[role=menu]')){event.stopPropagation();if(expanded)setFocus('');else close()}}}>
    <header className="runtime-dock-head">
     <div role="group" aria-label={t('对照内容')}>
      {panes.map(pane=><button key={pane.id} aria-pressed={current===pane.id} onClick={()=>onSelect(pane.id)}>

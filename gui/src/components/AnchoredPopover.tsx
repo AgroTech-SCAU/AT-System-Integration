@@ -10,7 +10,14 @@ export function AnchoredPopover({anchor, children, onClose, label, className = '
   const present=useIsPresent(),reduced=useStudioReduced()
   const close=useRef(onClose)
   close.current=onClose
-  useLayoutEffect(()=>{if(!present&&panel.current){const ownsFocus=panel.current.contains(document.activeElement);panel.current.inert=true;if(ownsFocus&&!anchor.closest('[inert],[hidden]'))anchor.focus({preventScroll:true})}},[present,anchor])
+  useLayoutEffect(()=>{
+    const node=panel.current
+    if(!node)return
+    const ownsFocus=node.contains(document.activeElement),reopening=present&&node.inert
+    node.inert=!present
+    if(!present&&ownsFocus&&!anchor.closest('[inert],[hidden]'))anchor.focus({preventScroll:true})
+    if(reopening&&document.activeElement===anchor)node.querySelector<HTMLElement>('input:not(:disabled),button:not(:disabled)')?.focus()
+  },[present,anchor])
   useLayoutEffect(() => {
     const node = panel.current!
     const position = () => {
