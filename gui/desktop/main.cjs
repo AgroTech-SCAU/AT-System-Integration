@@ -139,7 +139,7 @@ if (url && dataDirectory) {
         return true
       })
       win.webContents.on('will-prevent-unload', async event => {
-        const result = await dialog.showMessageBox(win,{type:'question',buttons:['继续编辑','放弃修改并关闭'],defaultId:0,cancelId:0,message:'树草稿尚未保存'})
+        const result = await dialog.showMessageBox(win,{type:'question',buttons:['留在工作台','仍要关闭'],defaultId:0,cancelId:0,message:'有未保存的修改或正在提交的操作，关闭窗口可能中断提交'})
         if(result.response===1) { event.preventDefault(); win.destroy() }
       })
       win.once('ready-to-show' , () => win.show())

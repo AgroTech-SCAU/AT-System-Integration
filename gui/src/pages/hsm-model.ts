@@ -7,7 +7,7 @@ export type Transition = {source:string;target:string;event:string;guard?:{opera
 export type MachineDocument = {variable_contracts?:Record<string,import('../data-contracts').DataContract>;initial:string;states:MachineState[];transitions:Transition[];variables:Record<string,Scalar>}
 export type MachineSnapshot = {title:string;document:MachineDocument;layout:HsmLayout}
 export type SavedMachine = {id:string;name:string;document:MachineDocument;layout?:HsmLayout;revision?:number;needs_tree_rebinding?:boolean}
-export type Diagnostic = {message:string;stateId?:string;edgeIndex?:number}
+export type Diagnostic = {message:string;stateId?:string;edgeIndex?:number;phase?:'entry'|'do'|'exit';path?:string}
 export const isIdentifier=(value:string)=>/^[a-z][a-z0-9_]{0,63}$/.test(value)
 export const activeStatus=(value?:string)=>['ENTERING','RUNNING','TRANSITIONING','STOPPING'].includes(value||'')
 export const blankMachine=(t:(text:string)=>string=text=>text):MachineSnapshot=>({title:t("未命名状态机"),document:{initial:'workflow',states:[{id:'workflow',label:t("工作流程")}],transitions:[],variables:{}},layout:{positions:{}}})
@@ -81,7 +81,11 @@ export function diagnoseMachine(snapshot:MachineSnapshot,references:Set<string>,
   if(state.outcome&&(children.length||state.do||document.transitions.some(edge=>edge.source===state.id)))issues.push({message:t('终态不能包含子状态、期间行为或向外转换'),stateId:state.id})
   if(!state.label.trim())issues.push({message:t("为状态填写名称"),stateId:state.id})
   if(children.length&&!children.some(s=>s.id===state.initial))issues.push({message:t("{0} 需要初始子状态", {0: state.label}),stateId:state.id})
-  for(const phase of ['entry','do','exit'] as const){if(state[phase]&&!references.has(state[phase]!))issues.push({message:t("{0} 的 {1} 任务已不可用", {0: state.label, 1: phase==='entry'?'Entry':phase==='do'?'Do':'Exit'}),stateId:state.id});for(const mapping of Object.values(state.bindings?.[phase]||{})){for(const variable of Object.values(mapping)){if(!(variable in document.variables))issues.push({message:t("{0} 的 {1} 绑定变量 {2} 已不存在", {0: state.label, 1: phase, 2: variable}),stateId:state.id})}}}
+  for(const phase of ['entry','do','exit'] as const){if(state[phase]&&!references.has(state[phase]!))issues.push({message:t("{0} 的 {1} 任务已不可用", {0: state.label, 1: phase==='entry'?'Entry':phase==='do'?'Do':'Exit'}),stateId:state.id});for(const [direction,mapping] of Object.entries(state.bindings?.[phase]||{})){
+    for(const [port,variable] of Object.entries(mapping)){
+     if(!Object.hasOwn(document.variables,variable))issues.push({message:t("{0} 的 {1} 绑定变量 {2} 已不存在", {0: state.label, 1: phase, 2: variable}),stateId:state.id,phase,path:'bindings.'+direction+'.'+port})
+    }
+   }}
  }
  const fallbacks=new Set<string>()
  document.transitions.forEach((edge,edgeIndex)=>{

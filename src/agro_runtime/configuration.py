@@ -81,15 +81,19 @@ class WorkspaceStore:
             values.append(value)
             if key not in previous:
                 previous[key] = self.db.execute('SELECT body FROM documents WHERE kind=? AND id=?', (kind, key)).fetchone()
+        write = 'INSERT OR REPLACE INTO documents VALUES (?,?,?)'
+        if kind == 'ros_operation':
+            # Replay uses rowid as dispatch order, so feedback must update the original row
+            write = 'INSERT INTO documents VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body'
         with self.db:
-            self.db.executemany('INSERT OR REPLACE INTO documents VALUES (?,?,?)', rows)
+            self.db.executemany(write, rows)
         try:
             self._flush_profiles(kind, values)
         except BaseException:
             with self.db:
                 for key, record in previous.items():
                     if record:
-                        self.db.execute('INSERT OR REPLACE INTO documents VALUES (?,?,?)', (kind, key, record[0]))
+                        self.db.execute(write, (kind, key, record[0]))
                     else:
                         self.db.execute('DELETE FROM documents WHERE kind=? AND id=?', (kind, key))
             raise

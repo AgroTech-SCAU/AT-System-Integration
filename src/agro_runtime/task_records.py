@@ -15,6 +15,8 @@ class TaskStore:
             CREATE TABLE IF NOT EXISTS tasks (
                 request_id TEXT PRIMARY KEY, task_run_id TEXT UNIQUE NOT NULL,
                 fingerprint TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS tasks_by_control_group
+                ON tasks(json_extract(status, '$.control_group'));
             CREATE TABLE IF NOT EXISTS task_events (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT, task_run_id TEXT NOT NULL, payload TEXT NOT NULL);
         ''')
@@ -22,6 +24,12 @@ class TaskStore:
     def by_request(self, identity):
         row = self.db.execute('SELECT * FROM tasks WHERE request_id=?', (identity,)).fetchone()
         return dict(row) if row else None
+
+    def controlled_runs(self, session_id):
+        # The HSM's behavior list is bounded. Control ownership survives truncation
+        # and is recorded before the executor can dispatch its first operation.
+        return [row[0] for row in self.db.execute(
+            "SELECT task_run_id FROM tasks WHERE json_extract(status, '$.control_group')=?", (session_id,))]
 
     def status(self, identity):
         row = self.db.execute('SELECT status FROM tasks WHERE task_run_id=?', (identity,)).fetchone()

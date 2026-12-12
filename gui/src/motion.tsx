@@ -1,64 +1,115 @@
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react'
-import {animate, MotionConfig, motion, motionValue, useIsPresent, useReducedMotion, useSpring, type Transition, type HTMLMotionProps} from 'motion/react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, useRef, useState, type ReactNode} from 'react'
+import {animate, MotionConfig, motion, motionValue, useIsPresent, useMotionValue, useSpring, type Transition, type HTMLMotionProps} from 'motion/react'
 
-// Shared physical responses preserve velocity when an interaction changes direction
+// SerialArm-Core uses a critically damped response for both controls and panels
+const response=(stiffness:number,mass=1)=>({
+ type:'spring' as const,stiffness,mass,damping:2*Math.sqrt(stiffness*mass),restDelta:.001,restSpeed:.01
+})
 export const springs = {
-  panel: {type: 'spring', stiffness: 560, damping: 48, mass: 1},
-  quick: {type: 'spring', stiffness: 900, damping: 50, mass: .7},
-  spatial: {type: 'spring', stiffness: 420, damping: 40, mass: 1},
+  panel: response(560),
+  quick: response(900,.7),
+  spatial: response(420),
   canvas: {type: 'spring', stiffness: 480, damping: 44, mass: 1},
 } satisfies Record<string, Transition>
-export const menuTransition = {duration: .18, ease: [.1,.9,.2,1]} satisfies Transition
 export const fade = {duration: .14, ease: [.2, 0, .2, 1]} satisfies Transition
 
+const preference=matchMedia('(prefers-reduced-motion: reduce)')
+const subscribe=(notify:()=>void)=>{
+ preference.addEventListener('change',notify)
+ return()=>preference.removeEventListener('change',notify)
+}
+export const useStudioReduced=()=>useSyncExternalStore(subscribe,()=>preference.matches)
+
 export function StudioMotion({children}: {children: ReactNode}) {
+  const reduced=useStudioReduced()
   useEffect(() => {
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-    let pressed: HTMLButtonElement | null = null
-    const animations = new Map<HTMLButtonElement, ReturnType<typeof animate>>()
-    const respond = (button: HTMLButtonElement, scale: number) => {
-      animations.get(button)?.stop()
-      const control = animate(button, {scale}, springs.quick)
-      animations.set(button, control)
-      void control.then(() => {if (animations.get(button) === control) animations.delete(button)})
+    if(reduced)return
+    let pressed: HTMLElement | null = null
+    const channels=new Map<HTMLElement,ReturnType<typeof motionValue<number>>>()
+    // Animate the individual scale so we never replace the layout or drag transform
+    function respond(node:HTMLElement,target:number){
+      let channel=channels.get(node)
+      if(!channel){
+        channel=motionValue(1)
+        channel.on('change',value=>{node.style.scale=String(Math.min(1,Math.max(.97,value)))})
+        channels.set(node,channel)
+      }
+      const value=channel
+      void animate(value,target,{...springs.quick,velocity:value.getVelocity(),onComplete:()=>{
+        if(target===1&&value.get()===1&&channels.get(node)===value){
+          node.style.removeProperty('scale')
+          channels.delete(node);value.destroy()
+        }
+      }})
     }
-    const release = () => {
-      if (pressed?.isConnected) respond(pressed, 1)
-      pressed = null
+    function release(){
+      if(pressed)respond(pressed,1)
+      pressed=null
     }
-    const press = (event: PointerEvent | KeyboardEvent) => {
-      if (reduced.matches || event instanceof PointerEvent && event.button !== 0) return
-      if (event instanceof KeyboardEvent && (event.repeat || ![' ', 'Enter'].includes(event.key))) return
-      const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
-      if (!target || target.disabled || target.closest('[inert]') || target.dataset.motion === 'none') return
-      if (event instanceof KeyboardEvent && event.target !== target) return
-      release(); pressed = target
-      respond(target, target.clientWidth > 160 ? .993 : .973)
+    function press(event:PointerEvent|KeyboardEvent){
+      if(event instanceof PointerEvent&&event.button!==0)return
+      if(event instanceof KeyboardEvent&&(event.repeat||isComposingKey(event)||![' ','Enter'].includes(event.key)))return
+      const target=event.target instanceof Element?event.target.closest<HTMLElement>('button,label:has(input[type=checkbox]),label:has(input[type=radio])'):null
+      if(!target||target.closest('[inert],[hidden],.window-controls,.run-console-header .buttons,.run-launch-actions')||
+         target.matches(':disabled,.danger,.title-button,[data-motion=none],[data-layout-action],:has(input:disabled)'))return
+      if(event instanceof KeyboardEvent&&event.target!==target)return
+      release()
+      pressed=target
+      respond(target,target.clientWidth>160?.993:.985)
     }
-    const keyUp = (event: KeyboardEvent) => {if ([' ', 'Enter'].includes(event.key)) release()}
-    document.addEventListener('pointerdown', press, true)
-    document.addEventListener('pointerup', release, true)
-    document.addEventListener('pointercancel', release, true)
-    document.addEventListener('keydown', press, true)
-    document.addEventListener('keyup', keyUp, true)
-    window.addEventListener('blur', release)
-    return () => {
-      release(); for (const animation of animations.values()) animation.stop()
-      document.removeEventListener('pointerdown', press, true)
-      document.removeEventListener('pointerup', release, true)
-      document.removeEventListener('pointercancel', release, true)
-      document.removeEventListener('keydown', press, true)
-      document.removeEventListener('keyup', keyUp, true)
-      window.removeEventListener('blur', release)
+    const keyUp=(event:KeyboardEvent)=>{if([' ','Enter'].includes(event.key))release()}
+    document.addEventListener('pointerdown',press,true)
+    document.addEventListener('pointerup',release,true)
+    document.addEventListener('pointercancel',release,true)
+    document.addEventListener('keydown',press,true)
+    document.addEventListener('keyup',keyUp,true)
+    window.addEventListener('blur',release)
+    return()=>{
+      document.removeEventListener('pointerdown',press,true)
+      document.removeEventListener('pointerup',release,true)
+      document.removeEventListener('pointercancel',release,true)
+      document.removeEventListener('keydown',press,true)
+      document.removeEventListener('keyup',keyUp,true)
+      window.removeEventListener('blur',release)
+      for(const [node,value] of channels){node.style.removeProperty('scale');value.destroy()}
     }
-  }, [])
-  return <MotionConfig reducedMotion="user" transition={springs.panel}>{children}</MotionConfig>
+  },[reduced])
+  return <MotionConfig reducedMotion={reduced?'always':'never'} transition={reduced?{duration:0}:springs.panel}>{children}</MotionConfig>
+}
+
+// A repeated navigation retargets the progress already on screen, without a flash
+export function useContentArrival(key:string){
+ const root=useRef<HTMLDivElement>(null)
+ const progress=useMotionValue(1),reduced=useStudioReduced()
+ const previous=useRef(key)
+ useLayoutEffect(()=>{
+  const element=root.current
+  if(!element)return
+  const changed=previous.current!==key
+  previous.current=key
+  if(reduced||!changed){progress.jump(1);return}
+  if(progress.get()>=.9)progress.jump(0)
+  function paint(value:number){
+   element!.style.setProperty('--studio-entry',String(value))
+  }
+  paint(progress.get())
+  element.dataset.arriving='true'
+  const unsubscribe=progress.on('change',paint)
+  const clear=()=>{
+   unsubscribe()
+   delete element.dataset.arriving
+   element.style.removeProperty('--studio-entry')
+  }
+  const control=animate(progress,1,{...springs.panel,velocity:progress.getVelocity(),onComplete:clear})
+  return()=>{control.stop();clear()}
+ },[key,reduced,progress])
+ return root
 }
 
 type Camera = {x: number; y: number; scale: number}
 export function useStudioCamera() {
   const x = useSpring(0, springs.canvas), y = useSpring(0, springs.canvas), scale = useSpring(1, springs.canvas)
-  const reduced = useReducedMotion(), initialized = useRef(false)
+  const reduced = useStudioReduced(), initialized = useRef(false)
   const move = useCallback((next: Camera, direct = false) => {
     const immediate = direct || reduced || !initialized.current
     initialized.current = true
@@ -73,7 +124,7 @@ export function useStudioCamera() {
 type Box = {x: number; y: number; width: number; height: number}
 // A single frame updates nodes, containers and wires together during layout changes
 export function useAnimatedGeometry(targets: Record<string, Box>, direct: boolean, namespace: string) {
-  const reduced = useReducedMotion()
+  const reduced = useStudioReduced()
   const cache = useRef(new Map<string, {values: ReturnType<typeof motionValue<number>>[]; stops: (() => void)[]}>())
   const frame = useRef<number | null>(null), scope = useRef(namespace), latest = useRef(targets), immediate = useRef(direct)
   const [drawn, setDrawn] = useState(targets)
@@ -121,4 +172,26 @@ export function useAnimatedGeometry(targets: Record<string, Box>, direct: boolea
 export function PresenceLayer(props: HTMLMotionProps<'div'>) {
   const present = useIsPresent()
   return <motion.div {...props} aria-hidden={!present || props['aria-hidden']} inert={!present || props.inert}/>
+}
+
+export function isComposingKey(event: {isComposing?:boolean;keyCode?:number;nativeEvent?:{isComposing?:boolean;keyCode?:number}}){
+  const key=event.nativeEvent||event
+  return key.isComposing===true||key.keyCode===229
+}
+
+export function preferredScrollBehavior():ScrollBehavior{
+  return matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+}
+
+// Keep the editor and its draft mounted while the outgoing surface fades
+export function WorkspaceSurface({active,children}:{active:boolean;children:ReactNode}){
+  const [exited,setExited]=useState(!active)
+  const current=useRef(active)
+  const reduced=useStudioReduced()
+  useLayoutEffect(()=>{current.current=active;if(active)setExited(false)},[active])
+  return <motion.div className="studio-surface" inert={!active} aria-hidden={!active}
+    hidden={!active&&(exited||!!reduced)} initial={false} animate={{opacity:active?1:0,y:active||reduced?0:6}}
+    transition={reduced?{duration:0}:{y:springs.panel,opacity:active?springs.quick:fade}} onAnimationComplete={()=>{if(!current.current)setExited(true)}}>
+    {children}
+  </motion.div>
 }

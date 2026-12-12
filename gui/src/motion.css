@@ -54,3 +54,19 @@ input,select,textarea{line-height:1.5}
 .run-console-header nav button[aria-current]{background:transparent}
 .bw-pane-tabs button[aria-pressed=true]{border-bottom-color:transparent}
 .bw-pane-tabs .workspace-selection{inset:auto 0 -1px;height:2px;border-radius:2px;background:var(--accent)}
+
+.robot-connection-tabs{flex-wrap:wrap;gap:4px;padding:8px 18px}
+.robot-connection-tabs button[role="tab"]{position:relative;isolation:isolate;border-color:transparent;background:transparent;color:var(--muted)}
+.robot-connection-tabs button[role="tab"]:hover{background:var(--hover)}
+.robot-connection-tabs button[role="tab"][aria-selected=true]{color:var(--text);background:transparent}
+.run-console-header nav .workspace-selection,.robot-connection-tabs .workspace-selection{
+ inset:auto 8px -2px;height:2px;border-radius:2px;background:var(--accent)
+}
+
+/* Keep the header, navigation, run actions and selected workspace at rest */
+@media (prefers-reduced-motion:no-preference){
+ .page[data-arriving] :is(.iw-content,.ros-editor,.studio-workspace .wb-canvas-surface,.studio-workspace .bw-canvas,.runtime-main-scroll,.settings-grid){
+  opacity:calc(.88 + .12 * var(--studio-entry,1));
+  translate:0 calc((1 - var(--studio-entry,1)) * 6px);
+ }
+}

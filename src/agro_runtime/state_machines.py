@@ -21,8 +21,11 @@ ACTIVE = {'ACCEPTED', 'RUNNING', 'CANCELING'}
 def runtime_view(value, states):
     """Validate project-owned captions and scalar field formatting for runtime display."""
     from .configuration import encoded
-    if not isinstance(value,dict) or set(value)-{'badges','metrics','states','outcomes'}:
+    if not isinstance(value,dict) or set(value)-{'badges','metrics','states','outcomes','artifacts'}:
         fail('$.layout.runtime_view','invalid_runtime_view','运行视图需要指标、标记及状态说明对象')
+    if 'artifacts' in value:
+        from .flow_artifacts import validate_artifacts
+        validate_artifacts(value['artifacts'])
     if len(encoded(value).encode())>65536:
         fail('$.layout.runtime_view','invalid_runtime_view','运行视图声明不能超过 64 KiB')
     for group in ('badges','metrics'):
@@ -522,8 +525,18 @@ class StateMachines:
                 identity = task['task_run_id']
                 instance['task_run_id'] = identity
                 self._behavior_status()
+                last_feedback = 0
                 while True:
-                    state = self.tasks.status(identity)
+                    state = self.tasks.progress(identity)
+                    operations = state['operations']
+                    current = next((item for item in reversed(operations) if item['state'] in ACTIVE),
+                                   operations[-1] if operations else {})
+                    feedback = current.get('feedback')
+                    if feedback != instance['feedback'] and (state['state'] not in ACTIVE or time.monotonic() - last_feedback > .35):
+                        instance['feedback'] = feedback
+                        last_feedback = time.monotonic()
+                        if state['state'] in ACTIVE:
+                            self._behavior_status()
                     if state['state'] not in ACTIVE:
                         if state.get('error'):
                             instance['error'] = state['error'].get('reason', str(state['error'])) if isinstance(state['error'], dict) else str(state['error'])
@@ -533,7 +546,7 @@ class StateMachines:
                             self._outputs(state.get('output', {}), state_id, stage)
                         result = state['state']
                         break
-                    if instance['stop'].is_set() or self._stop_requested:
+                    if not state.get('cancel_requested') and (instance['stop'].is_set() or self._stop_requested):
                         self.tasks.cancel_task(identity, reason='hsm_transition')
                     await asyncio.sleep(.08)
             instance['status'] = result
@@ -864,7 +877,7 @@ class StateMachines:
                 self.tasks.cancel_task(instance['task_run_id'], reason='hsm_stop')
             if instance.get('operation_id') and instance['status'] in ACTIVE:
                 self.documents.ros_operations.cancel(instance['operation_id'])
-        asyncio.create_task(self.stop())
+        asyncio.create_task(self.stop(background=True))
         return {'accepted': True, 'session': self.status()}
 
     def refresh_stop_confirmation(self):
@@ -884,7 +897,7 @@ class StateMachines:
         if self._session and self._session['status']=='UNKNOWN' and self._behaviors and all(v['status'] not in ACTIVE|{'UNKNOWN'} for v in self._behaviors.values()):
             self._persist(status='FAILED',error='已确认设备停止，原流程未完成',action=None)
 
-    async def stop(self):
+    async def stop(self, *, background=False):
         self._stop_requested=True
         async with self._lock:
             if not self.running() and not any(instance['status'] in ACTIVE for instance in self._behaviors.values()):return self.status()
@@ -894,7 +907,10 @@ class StateMachines:
                 self._persist(status='STOPPED',action=None)
             except Exception as exc:
                 self._persist(status='UNKNOWN',error=str(exc))
-                raise
+                # Background requests report through session status; synchronous
+                # deployment callers must still be blocked by unconfirmed stops.
+                if not background:
+                    raise
             return self.status()
 
     async def close(self):

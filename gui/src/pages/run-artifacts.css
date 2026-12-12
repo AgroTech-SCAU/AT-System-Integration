@@ -1,0 +1,108 @@
+.run-artifacts{
+ container-type:inline-size;
+ min-width:0;
+ border:1px solid var(--line);
+ background:var(--card);
+ border-radius:12px;
+ padding:18px;
+ font-size:13px;
+ line-height:1.5;
+ overflow-wrap:anywhere;
+}
+.run-artifacts header,.artifact-preview figcaption,.artifact-dialog header,.artifact-message{
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ justify-content:space-between;
+ gap:8px 14px;
+}
+.run-artifacts h3,.run-artifacts p,.run-artifacts dd,.artifact-preview{margin:0}
+.run-artifacts h3{font-size:15px;font-weight:550}
+.artifact-layout>header{margin-bottom:14px}
+.run-artifacts span,.run-artifacts p,.run-artifacts dt,.run-artifacts small{font-size:12px;color:var(--muted)}
+.run-artifacts dl{display:flex;gap:10px 24px;flex-wrap:wrap;margin:0}
+.run-artifacts dl>div{min-width:0}
+.artifact-layout>header dl>div{display:flex;align-items:baseline;gap:8px}
+.run-artifacts dd{font-weight:550;font-variant-numeric:tabular-nums}
+.artifact-browser{display:grid;grid-template-columns:minmax(220px,34%) minmax(0,1fr);gap:18px;align-items:start}
+.artifact-groups{min-width:0;max-height:clamp(240px,48vh,520px);overflow-y:auto;scrollbar-gutter:stable;padding:3px}
+.artifact-groups section+section{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.artifact-groups section>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:7px;margin-top:8px}
+.artifact-groups button{display:grid;justify-content:start;text-align:left;gap:2px;padding:8px;min-width:0}
+.artifact-groups button span{font-weight:550;color:var(--text)}
+.artifact-groups button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--card)}
+.artifact-groups .artifact-missing{border-style:dashed}
+.artifact-groups .artifact-missing small{color:var(--accent)}
+.artifact-preview{min-width:0;display:grid;gap:10px}
+.artifact-image{display:grid;place-items:center;min-height:clamp(170px,30vh,340px);border-radius:8px;background:var(--bg)}
+.artifact-image button[aria-label]{display:grid;position:relative;padding:0;border:0;width:100%;background:transparent;cursor:zoom-in}
+.artifact-image img{display:block;max-height:43vh;max-width:100%;object-fit:contain;border-radius:6px}
+.artifact-image button>span{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:5px;padding:5px 8px;background:var(--card);border-radius:5px;color:var(--text)}
+.artifact-dialog{width:fit-content;max-width:96vw;max-height:96vh;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:14px}
+.artifact-dialog::backdrop{background:rgba(0,0,0,.7)}
+.artifact-dialog img{display:block;max-width:100%;max-height:calc(96vh - 90px);margin-top:10px;object-fit:contain}
+.artifact-message{padding:12px;justify-content:flex-start}
+.artifact-nav,.artifact-nav>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.artifact-nav{justify-content:space-between;border-top:1px solid var(--line);padding:10px 0 14px}
+.artifact-nav [role=status]{min-width:6ch;text-align:center;font-variant-numeric:tabular-nums}
+.artifact-nav [aria-pressed=true],.artifact-groups button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.artifact-groups{overscroll-behavior:contain}
+.artifact-image img{justify-self:center}
+@container (max-width:700px){
+ .artifact-layout{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+ .artifact-layout>header{display:contents}
+ .artifact-layout>header dl{grid-column:1/-1;grid-row:3;border-top:1px solid var(--line);padding-top:10px;gap:6px 14px}
+ .artifact-layout>:not(header){grid-column:1/-1}
+ .artifact-nav{padding:8px 0;gap:6px}
+ .artifact-nav>div{gap:4px}
+ .artifact-nav button{padding-inline:7px}
+ .artifact-browser{grid-template-columns:clamp(136px,30%,180px) minmax(0,1fr);gap:12px}
+ .artifact-groups{max-height:clamp(166px,42vh,340px);scrollbar-gutter:auto}
+ .artifact-groups section>div{grid-template-columns:1fr;gap:4px}
+ .artifact-groups button{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;padding:5px}
+ .artifact-image{min-height:125px}
+ .artifact-image img{max-height:32vh}
+}
+@container (max-width:420px){
+ .artifact-browser{grid-template-columns:minmax(0,1fr)}
+ .artifact-groups{max-height:140px}
+ .artifact-groups section>div{grid-template-columns:repeat(auto-fit,minmax(86px,1fr))}
+}
+
+/* Keep the active capture in view when the inspector is a narrow side pane. */
+.atil-shell .runtime-dock .run-artifacts{padding:12px 14px;border:0;background:none;border-radius:0}
+.atil-shell .runtime-dock .run-artifacts h3{font-size:13px}
+.atil-shell .runtime-dock .run-artifacts :is(dd,[role=status]){font-family:var(--mono,monospace)}
+.atil-shell .runtime-dock .artifact-layout>header{margin-bottom:9px}
+.atil-shell .runtime-dock .artifact-layout>header dl{gap:8px 14px}
+.atil-shell .runtime-dock .artifact-nav{padding:7px 0 12px;gap:6px}
+.atil-shell .runtime-dock .artifact-nav>div{gap:3px}
+.atil-shell .runtime-dock .artifact-nav button{font-size:12px;padding-inline:6px;min-height:26px;background:transparent;border-color:transparent}
+.atil-shell .runtime-dock .artifact-nav button:is(:enabled:hover,[aria-pressed=true]){background:var(--tint);color:var(--accent)}
+.atil-shell .runtime-dock .artifact-nav [role=status]{font-size:11px}
+.atil-shell .runtime-dock .artifact-groups button{border:1px solid var(--line);background:transparent;box-shadow:none;border-radius:6px}
+.atil-shell .runtime-dock .artifact-groups button:hover{background:var(--hover)}
+.atil-shell .runtime-dock .artifact-groups .artifact-missing{border-style:dashed}
+.atil-shell .runtime-dock .artifact-groups button[aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+.atil-shell .runtime-dock .artifact-groups section+section{padding-top:10px;margin-top:10px}
+.atil-shell .runtime-dock .artifact-groups section>div{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));margin-top:5px}
+.atil-shell .runtime-dock .artifact-image{background:var(--subtle);overflow:hidden}
+.atil-shell .runtime-dock .artifact-image button>span{background:var(--surface,var(--card))}
+.atil-shell .runtime-dock .artifact-dialog{background:var(--surface,var(--card))}
+@container run-dock (max-width:720px){
+ .atil-shell .runtime-dock .artifact-browser{grid-template-columns:minmax(0,1fr);gap:10px}
+ .atil-shell .runtime-dock .artifact-preview{grid-row:1;gap:7px}
+ .atil-shell .runtime-dock .artifact-preview dl{gap:8px 16px}
+ .atil-shell .runtime-dock .artifact-preview dl>div{display:flex;align-items:baseline;gap:8px}
+ .atil-shell .runtime-dock .artifact-groups{padding:10px 0 0;border-top:1px solid var(--line);max-height:clamp(150px,25vh,320px)}
+ .atil-shell .runtime-dock .artifact-image{min-height:clamp(125px,24vh,270px)}
+ .atil-shell .runtime-dock .artifact-image img{max-height:33vh}
+}
+@container run-dock (min-width:721px){
+ .atil-shell .runtime-dock .artifact-browser{grid-template-columns:minmax(0,1fr) minmax(240px,34%)}
+ .atil-shell .runtime-dock .artifact-preview{grid-column:1;grid-row:1}
+ .atil-shell .runtime-dock .artifact-groups{grid-column:2;grid-row:1}
+ .atil-shell .runtime-stage.is-below:not(.is-focused) .artifact-image{min-height:130px}
+ .atil-shell .runtime-stage.is-below:not(.is-focused) .artifact-image img{max-height:24vh}
+ .atil-shell .runtime-stage.is-below:not(.is-focused) .artifact-groups{max-height:27vh}
+}

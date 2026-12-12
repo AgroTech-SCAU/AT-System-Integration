@@ -1,5 +1,5 @@
 import {motion, useIsPresent} from 'motion/react'
-import {menuTransition, fade} from '../motion'
+import {isComposingKey, springs, useStudioReduced} from '../motion'
 import {useLayoutEffect, useRef, type ReactNode} from 'react'
 
 export function AnchoredPopover({anchor, children, onClose, label, className = '', role = 'dialog', columns = 1, align = 'end', positionKey}: {
@@ -7,8 +7,17 @@ export function AnchoredPopover({anchor, children, onClose, label, className = '
   className?: string; role?: 'dialog' | 'menu' | 'listbox'; columns?: number; align?: 'start' | 'end'; positionKey?: string
 }) {
   const panel = useRef<HTMLDivElement>(null)
-  const present=useIsPresent()
-  useLayoutEffect(()=>{if(!present&&panel.current){panel.current.inert=true;if(panel.current.contains(document.activeElement))anchor.focus()}},[present,anchor])
+  const present=useIsPresent(),reduced=useStudioReduced()
+  const close=useRef(onClose)
+  close.current=onClose
+  useLayoutEffect(()=>{
+    const node=panel.current
+    if(!node)return
+    const ownsFocus=node.contains(document.activeElement),reopening=present&&node.inert
+    node.inert=!present
+    if(!present&&ownsFocus&&!anchor.closest('[inert],[hidden]'))anchor.focus({preventScroll:true})
+    if(reopening&&document.activeElement===anchor)node.querySelector<HTMLElement>('input:not(:disabled),button:not(:disabled)')?.focus()
+  },[present,anchor])
   useLayoutEffect(() => {
     const node = panel.current!
     const position = () => {
@@ -25,11 +34,11 @@ export function AnchoredPopover({anchor, children, onClose, label, className = '
       || node.querySelector<HTMLElement>('button:not(:disabled)')
     initial?.focus()
     const dismiss = (event: globalThis.PointerEvent) => {
-      if (role === 'menu' && event.button === 0 && !node.contains(event.target as Node) && !anchor.contains(event.target as Node)) onClose()
+      if (!node.inert && role === 'menu' && event.button === 0 && !node.contains(event.target as Node) && !anchor.contains(event.target as Node)) close.current()
     }
     document.addEventListener('pointerdown', dismiss, true)
     const escape = (event: KeyboardEvent) => {
-      if (role === 'menu' && event.key === 'Escape') {event.preventDefault(); onClose()}
+      if (!node.inert && !event.defaultPrevented && !isComposingKey(event) && role === 'menu' && event.key === 'Escape') {event.preventDefault(); close.current()}
     }
     document.addEventListener('keydown', escape)
     window.addEventListener('resize', position)
@@ -39,14 +48,15 @@ export function AnchoredPopover({anchor, children, onClose, label, className = '
       window.removeEventListener('scroll', position, true)
       document.removeEventListener('pointerdown', dismiss, true)
       document.removeEventListener('keydown', escape)
-      if (node.contains(document.activeElement) || document.activeElement === document.body) anchor.focus()
+      if (!anchor.closest('[hidden],[inert]') && (node.contains(document.activeElement) || document.activeElement === document.body)) anchor.focus({preventScroll:true})
     }
   }, [anchor, align, positionKey])
 
-  return <motion.div initial={{opacity:0,scale:.985,y:-2}} animate={{opacity:1,scale:1,y:0}} exit={{opacity:0,scale:.99,y:-1,transition:fade}} transition={menuTransition} ref={panel} aria-hidden={!present} popover={role==='menu'?'manual':'auto'} role={role} aria-label={label} className={`studio-popover ${className}`}
-    onToggle={event => {if (present && event.newState === 'closed') onClose()}}
+  return <motion.div initial={reduced?false:{opacity:0,scale:.97}} animate={{opacity:1,scale:1}} exit={{opacity:0,scale:.97}} transition={reduced?{duration:0}:springs.quick} ref={panel} aria-hidden={!present} popover={role==='menu'?'manual':'auto'} role={role} aria-label={label} className={`studio-popover ${className}`}
+    onToggle={event => {if (present && event.newState === 'closed') close.current()}}
     onKeyDown={event => {
-      if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); onClose(); return}
+      if (!present || isComposingKey(event)) return
+      if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); close.current(); return}
       if (event.key === 'Tab') return
       // Dialogs contain forms, whose native text and checkbox keys must remain intact
       if (role === 'dialog' || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLElement && event.target.isContentEditable)) return

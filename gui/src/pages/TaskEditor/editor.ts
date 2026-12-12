@@ -1,6 +1,10 @@
 import type {Json} from '../shared'
 export interface EditorValue {document:Json;layout:Json;parameters:Json;name?:string}
 export interface Fragment {root:string;nodes:Json;labels:Json;positions:Json;portModels:Json;treeDefinitions?:Json}
+// Count definitions once, even if a subtree is called from multiple nodes
+export function totalNodeCount(document?:Json){
+ return (Object.values(document?.trees||{}) as Json[]).reduce((count,tree)=>count+Object.keys(tree.nodes).length,0)
+}
 export function nodeId(){return 'node_'+crypto.randomUUID().replaceAll('-','')}
 export function clone(value:EditorValue){return structuredClone(value)}
 export function positions(tree:Json,collapsed:string[]=[]):Record<string,[number,number]>{

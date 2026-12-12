@@ -1,3 +1,4 @@
+import {overviewLabel} from '../diagram-label'
 import {motion} from 'motion/react'
 import {useStudioCamera, useAnimatedGeometry} from '../../motion'
 import {useLocale} from '../../locale'
@@ -16,6 +17,12 @@ export default function TreeCanvas({tree,layout,models={},selected,onSelect,onMo
  const {t}=useLocale(),response=useStudioCamera()
  const viewport=useRef<HTMLDivElement>(null),svg=useRef<SVGSVGElement>(null),menuElement=useRef<HTMLDivElement>(null),drag=useRef<Drag|null>(null)
  const [size,setSize]=useState({width:0,height:0}),[camera,setCamera]=useState<Camera>({x:0,y:0,zoom:1}),[preview,setPreview]=useState<Record<string,[number,number]>>({}),[connection,setConnection]=useState<{id:string;x:number;y:number}|null>(null),[dropSlot,setDropSlot]=useState<Slot|null>(null),[panning,setPanning]=useState(false),[moving,setMoving]=useState(''),[paletteDrag,setPaletteDrag]=useState(false),[menu,setMenu]=useState<{x:number;y:number;id?:string}|null>(null)
+ // Keep node names readable at fit-to-window zoom without changing hit targets
+ const compact=camera.zoom<.7
+ // Leave room for five full-width characters in the overview
+ const titleSize=Math.min(29,Math.max(15,13.5/camera.zoom))
+ const detailSize=Math.min(18,Math.max(13,12/camera.zoom))
+ const orderSize=Math.min(24,Math.max(13,11/camera.zoom))
  const cameraRef=useRef(camera),savedViews=useRef<Record<string,Camera>>({}),space=useRef(false),initialized=useRef(''),previewRef=useRef(preview),slotRef=useRef(dropSlot)
  cameraRef.current=camera;previewRef.current=preview;slotRef.current=dropSlot
  useEffect(()=>response.move({x:camera.x,y:camera.y,scale:camera.zoom},panning),[camera,response,panning])
@@ -42,7 +49,21 @@ export default function TreeCanvas({tree,layout,models={},selected,onSelect,onMo
   const zoom=Math.max(.18,Math.min(1,size.width/(maxX-minX),size.height/(maxY-minY)))
   setCamera({x:(size.width-(maxX-minX)*zoom)/2-minX*zoom,y:(size.height-(maxY-minY)*zoom)/2-minY*zoom,zoom})
  }
- useEffect(()=>{const observer=new ResizeObserver(entries=>{const r=entries[0]?.contentRect;if(r)setSize({width:r.width,height:r.height})});if(viewport.current)observer.observe(viewport.current);return()=>observer.disconnect()},[])
+ useEffect(()=>{
+  const element=viewport.current
+  if(!element)return
+  let previous:DOMRectReadOnly|undefined
+  const observer=new ResizeObserver(([{contentRect:r}])=>{
+   if(!r.width||!r.height)return
+   if(previous&&viewKey&&initialized.current&&!drag.current){
+    const current=cameraRef.current
+    directCamera({...current,x:current.x+(r.width-previous.width)/2,y:current.y+(r.height-previous.height)/2})
+   }
+   previous=r;setSize({width:r.width,height:r.height})
+  })
+  observer.observe(element)
+  return()=>observer.disconnect()
+ },[viewKey])
  const identity=viewKey||tree.tree_id||tree.root_id
  useEffect(()=>{if(size.width<=0||size.height<=0||initialized.current===identity)return;if(initialized.current)savedViews.current[initialized.current]=cameraRef.current;initialized.current=identity;setMenu(null);const saved=savedViews.current[identity];if(saved)setCamera(saved);else fitView()},[identity,size.width,size.height])
  useEffect(()=>{if(layoutKey)fitView()},[layoutKey])
@@ -76,17 +97,24 @@ export default function TreeCanvas({tree,layout,models={},selected,onSelect,onMo
     else setConnection({id:active.id,...point(event.clientX,event.clientY)})
    }} onPointerUp={finish} onPointerCancel={clearDrag}>
    <motion.g style={{x:response.x,y:response.y,scale:response.scale,originX:0,originY:0,transformBox:'view-box'}}>
-    {visible.flatMap(id=>tree.nodes[id].children.filter((child:string)=>visible.includes(child)).map((child:string,index:number)=>{const a=locations[id],b=locations[child];if(!a||!b)return null;const middle=(a[1]+HEIGHT+b[1])/2;return <g key={id+child} className="bw-edge"><path className="bw-edge-wire" d={`M${a[0]+WIDTH/2} ${a[1]+HEIGHT} C${a[0]+WIDTH/2} ${middle} ${b[0]+WIDTH/2} ${middle} ${b[0]+WIDTH/2} ${b[1]}`}/><text className="bw-order" x={b[0]+WIDTH/2+10} y={b[1]-9}>{index+1}</text></g>}))}
+    {visible.flatMap(id=>tree.nodes[id].children.filter((child:string)=>visible.includes(child)).map((child:string,index:number)=>{const a=locations[id],b=locations[child];if(!a||!b)return null;const middle=(a[1]+HEIGHT+b[1])/2;return <g key={id+child} className="bw-edge"><path className="bw-edge-wire" d={`M${a[0]+WIDTH/2} ${a[1]+HEIGHT} C${a[0]+WIDTH/2} ${middle} ${b[0]+WIDTH/2} ${middle} ${b[0]+WIDTH/2} ${b[1]}`}/><text className="bw-order" style={{fontSize:orderSize}} x={b[0]+WIDTH/2+10} y={b[1]-9}>{index+1}</text></g>}))}
     {bindings.flatMap((binding,index)=>(binding.producers||[]).filter((producer:Json)=>producer.tree_id===tree.tree_id&&producer.kind==='node_output'&&visible.includes(producer.editor_id)&&portModels[producer.editor_id]?.[producer.port]?.direction==='OUTPUT').map((producer:Json)=>{const a=locations[producer.editor_id],b=locations[selected];if(!a||!b)return null;return <path key={index+producer.editor_id+producer.port} className="bw-data-wire" d={`M${a[0]+WIDTH} ${a[1]+HEIGHT/2} Q${Math.max(a[0],b[0])+WIDTH+80} ${(a[1]+b[1])/2} ${b[0]+WIDTH} ${b[1]+HEIGHT/2}`}/>}))}
     {visible.map(id=>{const node=tree.nodes[id],p=locations[id];if(!p)return null;const issues=diagnostics.filter(d=>d.editor_id===id),hasError=issues.some(issue=>issue.severity==='error'),collapsed=(layout.collapsed||[]).includes(id),parent=parentOf(tree,id),order=parent?parent.children.indexOf(id)+1:0;return <g key={id} transform={`translate(${p[0]} ${p[1]})`} className={`bw-node ${selected===id?'is-selected':''} ${moving&&descendants(tree,moving).has(id)?'is-moving':''} state-${states[id]||'IDLE'}`} role="button" tabIndex={0} aria-label={label(id)} data-editor-id={id} data-last-state={lastStates[id]}
-     onClick={event=>{event.stopPropagation();onSelect(id)}} onDoubleClick={()=>onOpen?.(id)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();onOpen?.(id);onSelect(id)}}}
+     onClick={event=>{event.stopPropagation();onSelect(id)}} onDoubleClick={()=>onOpen?.(id)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();onSelect(id);onOpen?.(id)}}}
      onPointerDown={event=>{if(event.button!==0||space.current)return;event.stopPropagation();setMenu(null);const shown=response.current();directCamera({x:shown.x,y:shown.y,zoom:shown.scale});onSelect(id);viewport.current?.focus({preventScroll:true});if(!onMove)return;svg.current?.setPointerCapture(event.pointerId);drag.current={kind:'node',id,x:p[0],y:p[1],px:event.clientX,py:event.clientY};setMoving(id)}}>
-     <rect className="bw-node-surface" width={WIDTH} height={HEIGHT} rx="9"/><path className="bw-node-glyph" d={canContain(id)?'M13 17h12M13 23h12M13 29h12':'m14 17 11 6-11 6Z'}/>
-     <text className="bw-node-title" x="35" y="26">{label(id).slice(0,18)}</text><text className="bw-node-detail" x="13" y="49">{states[id]&&states[id]!=='IDLE'?states[id]:node.registration_id==='SubTree'?node.attributes.ID:order?t('执行位置 {0}',{0:order}):t('执行起点')}{collapsed?t(' · 已折叠'):''}</text>
+     <rect className="bw-node-surface" width={WIDTH} height={HEIGHT} rx="9"/>{!compact&&<path className="bw-node-glyph" d={canContain(id)?'M13 17h12M13 23h12M13 29h12':'m14 17 11 6-11 6Z'}/>}
+     <title>{label(id)}</title>
+     <text className="bw-node-title" x={compact?WIDTH/2:35} y={compact?HEIGHT/2+titleSize*.35:27}
+      textAnchor={compact?'middle':'start'} style={{fontSize:titleSize}}>
+      {overviewLabel(label(id),WIDTH-(compact?14:46),titleSize)}
+     </text>
+     {!compact&&<text className="bw-node-detail" x="13" y="53" style={{fontSize:detailSize}}>
+      {overviewLabel((states[id]&&states[id]!=='IDLE'?states[id]:node.registration_id==='SubTree'?node.attributes.ID:order?t('执行位置 {0}',{0:order}):t('执行起点'))+(collapsed?t(' · 已折叠'):''),WIDTH-26,detailSize)}
+     </text>}
      {issues.length>0&&<g className={'bw-node-issue'+(hasError?'':' is-pending')} transform={`translate(${WIDTH-12} 12)`}><circle r="4"/><title>{issues.map(d=>t(d.reason)).join('\n')}</title></g>}
      {onReparent&&available(id)&&<circle className="bw-node-handle" cx={WIDTH/2} cy={HEIGHT} r="6" role="button" tabIndex={0} aria-label={t('添加子节点')} onKeyDown={event=>{if(event.key==='Enter'){event.stopPropagation();onAddAt?.(id)}}} onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();svg.current?.setPointerCapture(event.pointerId);drag.current={kind:'connect',id,...point(event.clientX,event.clientY)};setConnection({id,...point(event.clientX,event.clientY)})}}/>}
     </g>})}
-    {onAddAt&&slots.filter(slot=>moving||paletteDrag||slot.parent===selected).map(slot=>{const active=dropSlot?.parent===slot.parent&&dropSlot?.before===slot.before;return <g key={slot.parent+':'+(slot.before||'end')} data-slot-parent={slot.parent} className={'bw-insertion-slot'+(active?' is-active':'')} role="button" tabIndex={0} aria-label={t('插入到第 {0} 项',{0:slot.order})} transform={`translate(${slot.x} ${slot.y})`} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();onAddAt(slot.parent,slot.before)}} onKeyDown={event=>{if(event.key==='Enter')onAddAt(slot.parent,slot.before)}}><rect x="-48" y="-11" width="96" height="22" rx="6"/><text textAnchor="middle" y="4">{active?t('放到这里'):t('＋ 第 {0} 项',{0:slot.order})}</text></g>})}
+    {onAddAt&&slots.filter(slot=>moving||paletteDrag||slot.parent===selected).map(slot=>{const active=dropSlot?.parent===slot.parent&&dropSlot?.before===slot.before;return <g key={slot.parent+':'+(slot.before||'end')} data-slot-parent={slot.parent} className={'bw-insertion-slot'+(active?' is-active':'')} role="button" tabIndex={0} aria-label={t('插入到第 {0} 项',{0:slot.order})} transform={`translate(${slot.x} ${slot.y})`} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();onAddAt(slot.parent,slot.before)}} onKeyDown={event=>{if(event.key==='Enter')onAddAt(slot.parent,slot.before)}}><rect x="-48" y="-11" width="96" height="22" rx="6"/><text textAnchor="middle" y={compact?6:4} style={compact?{fontSize:19}:undefined}>{compact?'＋':active?t('放到这里'):t('＋ 第 {0} 项',{0:slot.order})}</text></g>})}
     {connection&&locations[connection.id]&&<path className="bw-connecting" d={`M${locations[connection.id][0]+WIDTH/2} ${locations[connection.id][1]+HEIGHT} L${connection.x} ${connection.y}`}/>}
    </motion.g>
   </svg>

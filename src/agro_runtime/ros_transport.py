@@ -1,5 +1,6 @@
 """Dependency-light ROS transport for isolated workspace processes."""
 import json
+import math
 import threading
 import time
 from uuid import uuid4
@@ -28,23 +29,68 @@ def _matches(msg, cond):
     return _matches_value(_message_as_dict(msg),cond)
 
 
+_MISSING = object()
+
+
+def _condition_value(value, path):
+    if path == '$':
+        return value
+    for segment in path.split('.'):
+        if isinstance(value, dict) and segment in value:
+            value = value[segment]
+        elif isinstance(value, list) and segment.isdigit() and int(segment) < len(value):
+            value = value[int(segment)]
+        else:
+            return _MISSING
+    return value
+
+
 def _matches_value(value, cond):
     op = cond.get('operator', 'any')
     if op == 'any':
         return True
-    if cond.get('field') != '$':
-        for segment in cond.get('field', '').split('.'):
-            if isinstance(value, dict) and segment in value:
-                value = value[segment]
-            elif isinstance(value, list) and segment.isdigit() and int(segment) < len(value):
-                value = value[int(segment)]
-            else:
-                return False
+    value = _condition_value(value, cond.get('field', ''))
+    if value is _MISSING:
+        return False
     right = cond.get('value')
     if op == 'equals': return value == right
     if op == 'not_equals': return value != right
     if type(value) not in (int, float) or type(right) not in (int, float): return False
     return value > right if op == 'greater' else value < right
+
+
+def _brief_value(value):
+    """Keep diagnostics bounded even for an image, point cloud or non-finite range."""
+    if value is _MISSING:
+        return '字段缺失'
+    if isinstance(value, (dict, list)):
+        return f'对象（{len(value)} 个字段）' if isinstance(value, dict) else f'数组（{len(value)} 项）'
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, str) and len(value) > 128:
+        return value[:128] + '…'
+    return value
+
+
+def _subscription_timeout(data, count, last):
+    interface, timeout = data['interface'], data.get('timeout_s', 15)
+    details = {'interface': interface, 'timeout_s': timeout, 'sample_count': count}
+    if count:
+        condition = data['condition']
+        field, operator = condition['field'], condition['operator']
+        expected = _brief_value(condition.get('value'))
+        actual = _brief_value(_condition_value(last, field))
+        details.update(field=field, operator=operator, expected=expected, actual=actual)
+        label = {'equals': '等于', 'not_equals': '不等于', 'greater': '大于', 'less': '小于'}[operator]
+        code = 'topic_condition_timeout'
+        reason = (f'{interface} 在 {timeout:g} 秒内收到 {count} 条消息，均不满足 '
+                  f'{field} {label} {json.dumps(expected, ensure_ascii=False)}，'
+                  f'最后读数为 {json.dumps(actual, ensure_ascii=False)}')
+    else:
+        code = 'topic_timeout'
+        reason = f'{interface} 在 {timeout:g} 秒内未收到消息，请核对发布端、ROS 域和 QoS'
+    return {'state': 'FAILED', 'response': {}, 'stop_confirmed': True,
+            'error': {'code': code, 'reason': reason, 'retryable': False, 'extensions': details}}
 
 
 class RosSession:
@@ -169,17 +215,22 @@ def _run_task(data, stop, feedback=None, *, context=None, unconfirmed=None, comp
             from rclpy.qos import QoSProfile, ReliabilityPolicy
             qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT if data.get('qos_reliability', 'best_effort') == 'best_effort' else ReliabilityPolicy.RELIABLE)
             matched = threading.Event()
-            response = {}
+            sample_count, last = 0, None
             def observe(msg):
-                nonlocal response
-                if _matches(msg, data.get('condition', {})):
-                    response = _message_as_dict(msg)
+                nonlocal sample_count, last
+                sample_count += 1
+                last = _message_as_dict(msg)
+                if _matches_value(last, data.get('condition', {})):
                     matched.set()
             # A new reader cannot consume a previous task's queued volatile samples
             subscription=node.create_subscription(cls, interface, observe, qos)
             while not matched.is_set() and not stop.is_set() and remaining() > 0:
                 executor.spin_once(timeout_sec=min(.05, remaining()))
-            return outcome({'state': 'CANCELED' if stop.is_set() else 'SUCCEEDED' if matched.is_set() else 'FAILED', 'response': response})
+            if stop.is_set():
+                return {'state': 'CANCELED', 'response': {}, 'stop_confirmed': True}
+            if not matched.is_set():
+                return _subscription_timeout(data, sample_count, last)
+            return outcome({'state': 'SUCCEEDED', 'response': last})
         if kind == 'service':
             cls = get_service(ros_type)
             client = (session.entity('service',(ros_type,interface),lambda:node.create_client(cls,interface))

@@ -755,9 +755,13 @@ class TaskDocuments:
         root=self.store.root/'plans'/key_definition;root.mkdir(parents=True)
         xml=root/'task.xml';xml.write_text(compiled['xml']);xml.chmod(0o400)
         budgets = {task['id']: task.get('timeout_s',15) for task in frozen_tasks}
-        # The outer deadline leaves time for the declared ROS tasks and cancellation
-        duration = sum(budgets.get(node['registration_id'][8:],0) for tree in draft['document']['trees'].values()
-                       for node in tree['nodes'].values() if node['registration_id'].startswith('RosTask_'))
+        # Budget each call site of a reusable subtree, not just its definition.
+        def seconds(node):
+            registration = node['registration_id']
+            own = budgets.get(registration[8:], 0) if registration.startswith('RosTask_') else 0
+            return own + sum(seconds(child) for child in node['expanded_children'])
+
+        duration = seconds(self.expanded(draft['document']))
         manifest={'kind':'general','assets':{},'parameters':draft['document']['inputs'],
                   'timeout_ms':min(3660000,max(30000,int((duration+30)*1000)))}
         (root/'task.task.json').write_text(encoded(manifest));(root/'task.task.json').chmod(0o400)

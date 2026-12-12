@@ -59,6 +59,38 @@ def execution_policy(task):
     return {**defaults, **task.get('execution_policy', {})}
 
 
+def _completion_error(task, response):
+    condition = task.get('success_condition', {})
+    # An explicit "any" is an opt-in to checking transport completion only.
+    if not condition and task['kind'] in ('service', 'action') and response.get('success') is False:
+        code, reason = 'business_failed', '接口返回 success=false'
+    elif not _matches_value(response, condition):
+        code, reason = 'completion_condition_failed', '返回结果未满足完成条件：' + condition['field']
+    else:
+        return None
+    try:
+        message = field_value(response, task.get('error_message_field') or 'message')
+    except ContractValidationError:
+        message = None
+    if isinstance(message, str) and message.strip():
+        reason += ' · ' + message.strip()
+    return {'code': code, 'reason': reason, 'retryable': False}
+
+
+def missing_stop_confirmation(task, response):
+    field = task.get('stop_confirmation_field')
+    if not field:
+        return False
+    try:
+        return field_value(response, field) is not True
+    except ContractValidationError:
+        return True
+
+
+def stationary_confirmed(measured):
+    return measured.get('state') == 'SUCCEEDED' and measured.get('response', {}).get('stationary') is True
+
+
 def validate_task(raw):
     if not isinstance(raw, dict):
         fail('$.task', 'invalid_task', 'ROS 2 任务必须是对象')
@@ -389,7 +421,7 @@ class RosTasks:
                                   and set(data['workspace_ids']) == set(old.get('workspace_ids', [])))
         selected_type = None
         if not preserved_snapshot:
-            resolution = workspaces.require_resolved(data['workspace_ids'])
+            resolution = workspaces.require_resolved(data['workspace_ids'], foundation_types=[data['ros_type']])
             selected_type = next((item for item in resolution['types'] if item['ros_type'] == data['ros_type'] and item.get('available', True)), None)
             if data['workspace_ids']:
                 if data.get('schema_id') and (not selected_type or selected_type['schema_id'] != data['schema_id']):
@@ -676,6 +708,44 @@ class RosTasks:
         validate_task_schema(data, schema)
         return schema
 
+    async def _check_action_stop(self, task, result):
+        """An observation can supplement a terminal result, never override a negative field."""
+        error = result.get('error') or {}
+        if missing_stop_confirmation(task, result.get('response', {})):
+            reason = task['stop_confirmation_field'] + ' 未确认停止，需要通过独立服务核对'
+            if error.get('reason'):
+                reason += ' · ' + error['reason']
+            result.update(state='UNKNOWN', stop_confirmed=False,
+                          error={'code': 'stop_unconfirmed', 'reason': reason, 'retryable': False})
+            return
+        observation = task.get('stop_observation')
+        if not observation:
+            return
+        confirmation = {'kind': 'compute', 'operation': 'wait_stationary', 'payload': observation,
+                        'timeout_s': observation.get('timeout_s', 5), '_ros_domain': task.get('_ros_domain'),
+                        '_use_sim_time': task['_use_sim_time']}
+        # Even after cancellation we must wait for fresh evidence of standstill.
+        try:
+            measured = await asyncio.to_thread(self.environments.compute, self.environments.snapshot(task),
+                                               confirmation, threading.Event())
+        except Exception as exc:
+            measured = {'state': 'UNKNOWN', 'error': {'reason': str(exc)}}
+        if not stationary_confirmed(measured):
+            reason = '动作已结束但关节停止尚未确认'
+            detail = (measured.get('error') or {}).get('reason')
+            if detail:
+                reason += ' · ' + detail
+            result.update(state='UNKNOWN', stop_confirmed=False,
+                          error={'code': 'stop_unconfirmed', 'reason': reason, 'retryable': False})
+        elif result['state'] == 'UNKNOWN' and error.get('code') == 'stop_unconfirmed' and result.get('terminal_state') == 'FAILED':
+            # An aborted action with no explicit stop field may be settled by
+            # a measured stop, but cannot become successful.
+            result.update(state='FAILED', stop_confirmed=True,
+                          error={'code': 'action_failed', 'reason': error.get('reason') or '动作未成功完成',
+                                 'retryable': False})
+        elif result['state'] == 'SUCCEEDED':
+            return measured['response']
+
     async def run(self, task_id, stop: threading.Event, feedback=None, *, definition=None, inputs=None):
         original = definition if definition is not None else self.get(task_id)
         if getattr(self.robots, 'deployment', None):
@@ -694,27 +764,12 @@ class RosTasks:
         if isinstance(result, str):
             result = {'state':result,'response':data.get('payload',{})}
         stop_evidence = None
-        if original.get('stop_observation') and result.get('terminal_received') and original['kind']=='action':
-            confirmation={'kind':'compute','operation':'wait_stationary','payload':original['stop_observation'],
-                          'timeout_s':original['stop_observation'].get('timeout_s',5),'_ros_domain':original.get('_ros_domain',self.connection()['domain_id']),
-                          '_use_sim_time':data.get('_use_sim_time',False)}
-            # Cancellation must still wait for measured standstill after the action reaches a terminal state
-            try:
-                measured=await asyncio.to_thread(self.environments.compute,self.environments.snapshot(original),confirmation,threading.Event())
-            except Exception:
-                measured={'state':'UNKNOWN'}
-            if measured['state']!='SUCCEEDED':
-                result.update(state='UNKNOWN',stop_confirmed=False,error={'code':'stop_unconfirmed','reason':'动作已结束但关节停止尚未确认','retryable':False})
-            else:
-                result.update(state=result.get('terminal_state',result['state']),stop_confirmed=True)
-                if result['state'] == 'SUCCEEDED':
-                    stop_evidence = measured.get('response', {})
-                if result.get('error',{}).get('code')=='stop_unconfirmed':
-                    reason=result['error'].get('reason') or result.get('response',{}).get('message') or '动作未成功完成'
-                    result['error']={'code':'action_failed','reason':str(reason)+'；已确认关节停止','retryable':False} if result['state']=='FAILED' else None
-        if result['state']=='SUCCEEDED' and not _matches_value(result.get('response',{}),data.get('success_condition',{})):
-            result['state']='FAILED'
-            result['error']={'code':'completion_condition_failed','reason':'返回结果未满足完成条件','retryable':False}
+        if data['kind'] == 'action' and result.get('terminal_received'):
+            stop_evidence = await self._check_action_stop(data, result)
+        if result['state'] == 'SUCCEEDED':
+            error = _completion_error(data, result.get('response', {}))
+            if error:
+                result.update(state='FAILED', error=error)
         if result['state'] == 'SUCCEEDED':
             try:
                 result['output'] = mapped_outputs(data, result.get('response', {}), stop_observation=stop_evidence)
