@@ -130,7 +130,7 @@ export default function HsmCanvas({states,transitions,layout,selected,onSelect,o
   if(!reveal)return
   setCollapsed(previous=>{const next=new Set(previous);let item=states.find(state=>state.id===reveal.id);for(let depth=0;item?.parent&&depth<states.length;depth++){next.delete(item.parent);item=states.find(state=>state.id===item?.parent)}return next})
   let frame=0
-  frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{const box=boxRef.current[reveal.id],bounds=surface.current?.getBoundingClientRect();if(!box||!bounds){fitRef.current();return}const scale=clamp(Math.min(camera.current().scale,(bounds.width-72)/box.width,(bounds.height-72)/box.height),.25,1.3);updateView({x:bounds.width/2-(box.x+box.width/2)*scale,y:bounds.height/2-(box.y+box.height/2)*scale,scale})})})
+  frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{const box=boxRef.current[reveal.id],bounds=surface.current?.getBoundingClientRect();if(!box||!bounds){fitRef.current();return}const scale=clamp(Math.min(Math.max(camera.current().scale,readOnly?1:0),(bounds.width-72)/box.width,(bounds.height-72)/box.height),.25,1.3);updateView({x:bounds.width/2-(box.x+box.width/2)*scale,y:bounds.height/2-(box.y+box.height/2)*scale,scale})})})
   return()=>cancelAnimationFrame(frame)
  },[reveal?.nonce,reveal?.id,scopeId,updateView])
  useEffect(()=>{

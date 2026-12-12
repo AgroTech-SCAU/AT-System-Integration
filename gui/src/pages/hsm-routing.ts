@@ -40,7 +40,8 @@ export function routeHsmEdges(states:HierarchyState[],shown:{index:number;edge:E
   const ys=[(start.y+end.y)/2,a.y-44-lane*26,b.y-44-lane*26,a.y+('height' in a?a.height:112)+44+lane*26,b.y+b.height+44+lane*26,bounds.top-48-index*20,bounds.bottom+48+index*20]
   const xs=[(source.x+target.x)/2,bounds.left-48-index*22,bounds.right+48+index*22,...all.flatMap(([,box])=>[box.x-34-lane*16,box.x+box.width+34+lane*16])]
   const candidates:RoutePoint[][]=[]
-  if(!back&&source.x<=target.x&&start.y===end.y)candidates.push([start,source,target,end])
+  // Adjacent cards may have room for a connector but not the two bend offsets
+  if(!back&&start.x<end.x&&start.y===end.y)candidates.push([start,end])
   for(const y of ys)candidates.push([start,source,{x:source.x,y},{x:target.x,y},target,end])
   for(const x of xs)candidates.push([start,source,{x,y:source.y},{x,y:target.y},target,end])
   // Outer corridors remain available when a branch or a container blocks both simple bends
@@ -58,6 +59,10 @@ export function routeHsmEdges(states:HierarchyState[],shown:{index:number;edge:E
    if(best&&(collisions*100000+length+points.length*20)>best.score)continue
    const horizontal=segments.filter(([p,q])=>p.y===q.y&&distance(p,q)>35).sort((left,right)=>distance(...right)-distance(...left))
    const options=horizontal.flatMap(([p,q])=>[.5,.3,.7].flatMap(fraction=>[-25,12,-52,40,-84,72].map(offset=>({x:p.x+(q.x-p.x)*fraction-labelWidth/2,y:p.y+offset,width:labelWidth,height:22,distance:Math.abs(offset+11)}))))
+   if(points.length===2){
+    const x=(start.x+end.x-labelWidth)/2
+    for(const offset of [-25,12,-96,76])options.push({x,y:start.y+offset,width:labelWidth,height:22,distance:Math.abs(offset+11)})
+   }
    if(!options.length)options.push({x:(source.x+target.x)/2-labelWidth/2,y:(source.y+target.y)/2-25,width:labelWidth,height:22,distance:0})
    const labelCost=(box:Rectangle)=>obstacles.filter(other=>boxOverlap(box,other)).length*20000+usedLabels.filter(other=>boxOverlap(box,other)).length*1400
    let labelBox=options[0],labelScore=Infinity
