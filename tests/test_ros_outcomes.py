@@ -57,6 +57,23 @@ class RosOutcomesTest(unittest.IsolatedAsyncioTestCase):
         await self.operations.workers[identity]
         return self.operations.snapshot(identity)
 
+    def test_parallel_feedback_and_completion_keep_dispatch_order(self):
+        for identity in ('rosop_z', 'rosop_a'):
+            self.operations.store.put('ros_operation', identity, {
+                'id': identity, 'task_run_id': 'task_parallel', 'node_id': identity,
+                'executor_session': self.env.session_id, 'ros_task_id': 'inspect', 'input': {},
+                'snapshot': {'operation_id': identity, 'state': 'RUNNING', 'stop_state': 'UNCONFIRMED'}})
+        feedback = {'data': {'stage': 'capturing'}}
+        self.operations._update('rosop_z', feedback=feedback)
+        first, second = self.operations.operations('task_parallel')
+        self.assertEqual((first['operation_id'], second['operation_id']), ('rosop_z', 'rosop_a'))
+        self.assertEqual(first['feedback'], feedback)
+        self.operations._update('rosop_a', state='SUCCEEDED', stop_state='CONFIRMED')
+        self.operations._update('rosop_z', state='FAILED', stop_state='CONFIRMED')
+        replay = self.operations.operations('task_parallel')
+        self.assertEqual([(item['operation_id'], item['state']) for item in replay],
+                         [('rosop_z', 'FAILED'), ('rosop_a', 'SUCCEEDED')])
+
     async def test_service_business_failure_retains_evidence_without_exporting_outputs(self):
         response = dict(success=False, stopped=False, message='仅完成两项', manifest='partial.yaml')
         result = await self.execute('service', dict(state='SUCCEEDED', response=response))
