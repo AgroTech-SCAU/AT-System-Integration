@@ -35,8 +35,10 @@ function useAttachment<T>(client:ApiClient,url:string|null){
 }
 
 function Values({fields}:{fields:Fields}){
+ const {t}=useLocale()
+ const format=(value:Scalar)=>typeof value==='boolean'?t(value?'是':'否'):String(value)
  return <dl>{Object.entries(fields).map(([label,value])=><div key={label}>
-  <dt>{label}</dt><dd>{Array.isArray(value)?value.join(' · '):String(value)}</dd>
+  <dt>{label}</dt><dd>{Array.isArray(value)?value.map(format).join(' · '):format(value)}</dd>
  </div>)}</dl>
 }
 

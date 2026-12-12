@@ -57,3 +57,11 @@
 .ros-task-context>div{min-width:0;display:flex;flex-direction:column;gap:6px}.ros-task-context>div>span{font-size:11px;color:var(--muted)}.ros-task-context strong{font-size:12px;font-weight:500}.ros-task-context code{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .ros-context-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:14px 0 9px;font-size:12px}.ros-context-row>span{color:var(--muted);min-width:76px}.ros-context-row>strong{font-weight:500;flex:1;overflow-wrap:anywhere}.ros-context-row>button,.ros-context-link{font-size:11px!important;min-height:25px!important;padding:2px 0!important;border:0!important;background:none!important;color:var(--accent)!important}.ros-context-path{display:block;margin:0 0 16px;font-size:11px;color:var(--muted);overflow-wrap:anywhere}.ros-module-choices{display:flex;flex-direction:column;gap:6px;margin:12px 0}.ros-module-choices .toggle{padding:10px}.ros-module-choices .toggle small{display:block;font-size:11px;color:var(--muted);margin-top:4px}.ros-module-choices>button{align-self:flex-start;font-size:11px}
 @media(max-width:850px){.ros-task-context{grid-template-columns:minmax(0,1fr)}}
+
+.ros-editor-inner{container-type:inline-size}
+.ros-editor-inner .ros-field-hint{color:var(--muted)}
+@container (max-width:500px){
+ .ros-editor-inner .disclosure-card-heading:has(.disclosure-card-actions){flex-wrap:wrap;gap:0}
+ .ros-editor-inner .disclosure-card-heading:has(.disclosure-card-actions)>.disclosure-card-toggle{flex-basis:100%}
+ .ros-editor-inner .disclosure-card-actions{padding:0 16px 14px 41px;justify-content:flex-start}
+}

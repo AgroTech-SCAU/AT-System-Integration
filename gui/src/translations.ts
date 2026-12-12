@@ -1,4 +1,7 @@
 export const english: Record<string, string> = {
+  "定位最终状态": "Locate final state",
+  "最近一次执行": "Last execution",
+  "当前未报告受管子系统": "No managed subsystems currently reported",
   "此项无可用图像": "No image available for this item",
   "图像无法解码": "Unable to decode image",
   "正在读取图像": "Loading image",
