@@ -4,3 +4,7 @@
 .studio-binding-context .studio-route>button,.studio-binding-context .studio-route>strong{flex:none}
 .studio-binding-hint{color:var(--muted);font-size:11px;white-space:nowrap}
 @media(max-width:760px){.studio-binding-context{padding:4px 10px}.studio-binding-hint{display:none}}
+
+.studio-surfaces{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden}
+.studio-surfaces>.studio-surface{position:absolute;inset:0}
+.studio-surfaces>.studio-surface[inert]{pointer-events:none}

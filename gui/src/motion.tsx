@@ -18,7 +18,7 @@ export function StudioMotion({children}: {children: ReactNode}) {
     const animations = new Map<HTMLButtonElement, ReturnType<typeof animate>>()
     const respond = (button: HTMLButtonElement, scale: number) => {
       animations.get(button)?.stop()
-      const control = animate(button, {scale}, springs.quick)
+      const control = animate(button, {scale}, reduced.matches?{duration:0}:springs.quick)
       animations.set(button, control)
       void control.then(() => {if (animations.get(button) === control) animations.delete(button)})
     }
@@ -28,7 +28,7 @@ export function StudioMotion({children}: {children: ReactNode}) {
     }
     const press = (event: PointerEvent | KeyboardEvent) => {
       if (reduced.matches || event instanceof PointerEvent && event.button !== 0) return
-      if (event instanceof KeyboardEvent && (event.repeat || ![' ', 'Enter'].includes(event.key))) return
+      if (event instanceof KeyboardEvent && (event.repeat || isComposingKey(event) || ![' ', 'Enter'].includes(event.key))) return
       const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
       if (!target || target.disabled || target.closest('[inert]') || target.dataset.motion === 'none') return
       if (event instanceof KeyboardEvent && event.target !== target) return
@@ -42,6 +42,7 @@ export function StudioMotion({children}: {children: ReactNode}) {
     document.addEventListener('keydown', press, true)
     document.addEventListener('keyup', keyUp, true)
     window.addEventListener('blur', release)
+    reduced.addEventListener('change', release)
     return () => {
       release(); for (const animation of animations.values()) animation.stop()
       document.removeEventListener('pointerdown', press, true)
@@ -50,6 +51,7 @@ export function StudioMotion({children}: {children: ReactNode}) {
       document.removeEventListener('keydown', press, true)
       document.removeEventListener('keyup', keyUp, true)
       window.removeEventListener('blur', release)
+      reduced.removeEventListener('change', release)
     }
   }, [])
   return <MotionConfig reducedMotion="user" transition={springs.panel}>{children}</MotionConfig>
@@ -121,4 +123,26 @@ export function useAnimatedGeometry(targets: Record<string, Box>, direct: boolea
 export function PresenceLayer(props: HTMLMotionProps<'div'>) {
   const present = useIsPresent()
   return <motion.div {...props} aria-hidden={!present || props['aria-hidden']} inert={!present || props.inert}/>
+}
+
+export function isComposingKey(event: {isComposing?:boolean;keyCode?:number;nativeEvent?:{isComposing?:boolean;keyCode?:number}}){
+  const key=event.nativeEvent||event
+  return key.isComposing===true||key.keyCode===229
+}
+
+export function preferredScrollBehavior():ScrollBehavior{
+  return matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
+}
+
+// Keep the editor and its draft mounted while the outgoing surface fades
+export function WorkspaceSurface({active,children}:{active:boolean;children:ReactNode}){
+  const [exited,setExited]=useState(!active)
+  const current=useRef(active)
+  const reduced=useReducedMotion()
+  useLayoutEffect(()=>{current.current=active;if(active)setExited(false)},[active])
+  return <motion.div className="studio-surface" inert={!active} aria-hidden={!active}
+    hidden={!active&&(exited||!!reduced)} initial={false} animate={{opacity:active?1:0}}
+    transition={reduced?{duration:0}:fade} onAnimationComplete={()=>{if(!current.current)setExited(true)}}>
+    {children}
+  </motion.div>
 }

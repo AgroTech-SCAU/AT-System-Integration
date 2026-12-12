@@ -12,7 +12,7 @@ import RosSelect from '../components/StudioSelect'
 import InterfaceIssues from './InterfaceIssues'
 import {confirmDialog, nameDialog, unsavedDialog, deferNavigation} from '../components/StudioDialogs'
 import {AnimatePresence,motion} from 'motion/react'
-import {springs, fade} from '../motion'
+import {springs, fade, isComposingKey, preferredScrollBehavior} from '../motion'
 import {useLocale} from '../locale'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {Field} from '../components/Foundation'
@@ -111,7 +111,7 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
    setDraftReady(true)
  },[client,draftKey])
  function collectTaskSeed(){
-  if(root.current?.closest('[hidden]'))return
+  if(root.current?.closest('[hidden],[inert]'))return
   const seed=readTaskSeed(robotId,root.current?.closest('.studio-workspace')?'editor':'system')
   if(seed)setPendingSeed(previous=>previous?.raw===seed.raw?previous:seed)
  }
@@ -167,10 +167,10 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
  async function reset(){if(!busy&&await discard()){apply(fresh(t));setDirty(true)}}
  useEffect(()=>{if(!draftReady||requestKey===undefined||seededRequest.current===requestKey||pendingSeed||readTaskSeed(robotId,root.current?.closest('.studio-workspace')?'editor':'system'))return;const sameTask=requestedTask?current.id===requestedTask.replace(/^ros:/,''):restoredDraft.current;restoredDraft.current=false;if(sameTask){revealTaskSection(requestedSection,requestedField);return}let stopped=false;void (async()=>{if(!await discard()){onCancelOpen?.();return}const all=await load();if(stopped)return;const found=requestedTask?all.find(item=>item.id===requestedTask.replace(/^ros:/,'')):undefined;if(requestedTask&&!found){setError(new ApiError('response',[{path:'$.task',code:'not_found',reason:t("绑定的任务已不存在，请重新选择")}]));return}apply(found||{...fresh(t),name:contextLabel?.slice(0,80)||fresh(t).name});revealTaskSection(requestedSection,requestedField)})().catch(setError);return()=>{stopped=true}},[draftReady,requestKey,client,pendingSeed?.raw])
  useEffect(()=>{
- const visible=()=>Boolean(root.current&&!root.current.closest('[hidden]'))
+ const visible=()=>Boolean(root.current&&!root.current.closest('[hidden],[inert]'))
  const leave=(event:Event)=>{if(leavingForConfig.current&&event.type==='agro:navigate')return;if(dirty&&(event.type==='agro:navigate'||visible()))deferNavigation(event,discard)}
  const unload=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue=''}}
- const key=(event:KeyboardEvent)=>{if(!visible()||!event.ctrlKey&&!event.metaKey||event.key.toLowerCase()!=='s')return;event.preventDefault();saveRef.current()}
+ const key=(event:KeyboardEvent)=>{if(event.defaultPrevented||isComposingKey(event)||!visible()||!event.ctrlKey&&!event.metaKey||event.key.toLowerCase()!=='s')return;event.preventDefault();saveRef.current()}
  window.addEventListener('agro:navigate',leave);window.addEventListener('agro:studio:leave-task',leave);window.addEventListener('beforeunload',unload);window.addEventListener('keydown',key)
  return()=>{window.removeEventListener('agro:navigate',leave);window.removeEventListener('agro:studio:leave-task',leave);window.removeEventListener('beforeunload',unload);window.removeEventListener('keydown',key)}
  },[dirty,current.name,items])
@@ -205,7 +205,7 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
  }
  function revealIssue(cause:unknown){
   if(cause instanceof ApiError){const paths=cause.details.map(issue=>issue.path||'');if(paths.some(path=>/payload|condition|success_condition/.test(path))){setDetail('message');setMessageOpen(true)}if(paths.some(path=>/ports|inputs|outputs|input_bindings|output_bindings/.test(path)||[...inputRows,...outputRows].some(row=>row.path===path))){setDetail('ports');setPortSections({inputs:true,outputs:true})}if(paths.some(path=>path.includes('resources')))setConcurrencyOpen(true)}
-  window.requestAnimationFrame(()=>{const field=root.current?.querySelector<HTMLElement>('[aria-invalid="true"]');if(!field)return;const cards:HTMLElement[]=[];for(let card=field.closest<HTMLElement>('.disclosure-card');card;card=card.parentElement?.closest<HTMLElement>('.disclosure-card')||null)cards.push(card);cards.reverse().forEach(card=>{const toggle=card.querySelector<HTMLButtonElement>(':scope > .disclosure-card-heading .disclosure-card-toggle');if(toggle?.getAttribute('aria-expanded')==='false')toggle.click()});window.requestAnimationFrame(()=>{field.scrollIntoView({block:'center',behavior:'smooth'});field.focus({preventScroll:true})})})
+  window.requestAnimationFrame(()=>{const field=root.current?.querySelector<HTMLElement>('[aria-invalid="true"]');if(!field)return;const cards:HTMLElement[]=[];for(let card=field.closest<HTMLElement>('.disclosure-card');card;card=card.parentElement?.closest<HTMLElement>('.disclosure-card')||null)cards.push(card);cards.reverse().forEach(card=>{const toggle=card.querySelector<HTMLButtonElement>(':scope > .disclosure-card-heading .disclosure-card-toggle');if(toggle?.getAttribute('aria-expanded')==='false')toggle.click()});window.requestAnimationFrame(()=>{field.scrollIntoView({block:'center',behavior:preferredScrollBehavior()});field.focus({preventScroll:true})})})
  }
  async function run<T,>(work:()=>Promise<T>):Promise<T|undefined>{if(locked.current)return;locked.current=true;setBusy(true);setError(null);setNotice('');try{return await work()}catch(cause){if(alive.current){setError(cause);revealIssue(cause)}}finally{locked.current=false;if(alive.current)setBusy(false)}}
  const canSave=Boolean(current.name.trim())&&!resolving&&!schemaLoading&&(!selectedWorkspaceIds.length||resolvedKey===workspaceKey)
@@ -239,7 +239,7 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
   else if(section==='message'){setDetail('message');setMessageOpen(true)}
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
    const target=(field?Array.from(root.current?.querySelectorAll<HTMLElement>('[data-studio-field]')||[]).find(item=>item.dataset.studioField===field):null)||root.current?.querySelector<HTMLElement>(`[data-task-section="${['provider','communication','ports','message'].includes(section||'')?section:'interfaces'}"]`)
-   target?.scrollIntoView({block:'center',behavior:'smooth'})
+   target?.scrollIntoView({block:'center',behavior:preferredScrollBehavior()})
    if(field)(target?.matches('input,select,textarea,button')?target:target?.querySelector<HTMLElement>('input,select,textarea,button'))?.focus({preventScroll:true})
   }))
  }

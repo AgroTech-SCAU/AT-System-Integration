@@ -1,3 +1,4 @@
+import {isComposingKey} from '../../motion'
 import {contractReason} from '../../data-contracts'
 import type {StudioLocation} from '../../studio-links'
 import {confirmDialog, unsavedDialog, deferNavigation} from '../../components/StudioDialogs'
@@ -91,7 +92,7 @@ export default function TaskEditor({client,observation,language,changed,configur
  },[pendingStudioLocation,value,showLibrary])
  useEffect(()=>{
   const unload=(event:BeforeUnloadEvent)=>{if(dirtyRef.current){event.preventDefault();event.returnValue=''}}
-  const navigate=(event:Event)=>{if((event.type==='agro:navigate'||!root.current?.closest('[hidden]'))&&dirtyRef.current)deferNavigation(event,()=>unsavedDialog(currentValue.current?.name||t('行为树'),async()=>Boolean(await save()),()=>{const saved=currentDraft.current;if(saved)choose(saved);dirtyRef.current=false;setDirty(false)}))}
+  const navigate=(event:Event)=>{if((event.type==='agro:navigate'||!root.current?.closest('[hidden],[inert]'))&&dirtyRef.current)deferNavigation(event,()=>unsavedDialog(currentValue.current?.name||t('行为树'),async()=>Boolean(await save()),()=>{const saved=currentDraft.current;if(saved)choose(saved);dirtyRef.current=false;setDirty(false)}))}
   window.addEventListener('beforeunload',unload);window.addEventListener('agro:navigate',navigate);window.addEventListener('agro:studio:leave-task',navigate)
   return()=>{window.removeEventListener('beforeunload',unload);window.removeEventListener('agro:navigate',navigate);window.removeEventListener('agro:studio:leave-task',navigate)}
  },[])
@@ -270,7 +271,7 @@ export default function TaskEditor({client,observation,language,changed,configur
  function locate(issue:Json){if(issue.tree_id&&value?.document.trees[issue.tree_id])setTreeId(issue.tree_id);if(issue.editor_id)setSelected(issue.editor_id);setInspectorTab('node');setInspectorOpen(true)}
  useEffect(()=>{
   function keydown(event:KeyboardEvent){
-   if(!root.current||root.current.closest('[hidden]')||view!=='edit'||showLibrary)return
+   if(event.defaultPrevented||isComposingKey(event)||!root.current||root.current.closest('[hidden],[inert]')||view!=='edit'||showLibrary)return
    const target=event.target as HTMLElement,typing=!!target.closest('input,textarea,select,[contenteditable=true]'),modifier=event.ctrlKey||event.metaKey,key=event.key.toLowerCase()
    if(modifier&&key==='s'){event.preventDefault();if(!readonly)void op.run(t("保存草稿"),save);return}
    if(modifier&&key==='k'&&!readonly){event.preventDefault();openPalette();return}
