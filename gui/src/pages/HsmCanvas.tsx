@@ -35,11 +35,11 @@ export function hsmConnectionPath(a:{x:number;y:number;width:number},b:{x:number
  return {path:`M${x1} ${y1} H${x1+20} Q${x1+32} ${y1} ${x1+32} ${y1-12} V${top+12} Q${x1+32} ${top} ${x1+20} ${top} H${x2-20} Q${x2-32} ${top} ${x2-32} ${top+12} V${y2-12} Q${x2-32} ${y2} ${x2-20} ${y2} H${x2}`,x:(x1+x2)/2,y:top-3}
 }
 
-export default function HsmCanvas({states,transitions,layout,selected,onSelect,onMove,onReset,scope,reveal,selectedTransition,onSelectTransition,onConnect,onCreate,onRename,onEnter,onOpenPhase,onReparent,onCreateIn,onDelete,onDeleteTransition,onMakeInitial,readOnly=false,viewingHistory=false,transitionPreview,activePath=[],runtime,taskLabels={}}:{
+export default function HsmCanvas({states,transitions,layout,selected,viewKey,onSelect,onMove,onReset,scope,reveal,selectedTransition,onSelectTransition,onConnect,onCreate,onRename,onEnter,onOpenPhase,onReparent,onCreateIn,onDelete,onDeleteTransition,onMakeInitial,readOnly=false,viewingHistory=false,transitionPreview,activePath=[],runtime,taskLabels={}}:{
  states:State[];transitions:Edge[];layout:HsmLayout;selected:string;scope?:string;selectedTransition?:number|null;activePath?:string[];taskLabels?:Record<string,string>
  onSelect:(id:string)=>void;onMove:(id:string,x:number,y:number)=>void;onReset:(all?:boolean,collapsed?:Set<string>)=>void
  readOnly?:boolean;viewingHistory?:boolean;runtime?:HsmCanvasRuntime|null;transitionPreview?:{exited:string[];retained:string[];entered:string[]}|null
- reveal?:{id:string;nonce:number}
+ reveal?:{id:string;nonce:number};viewKey?:string
  onReparent?:(id:string,parent:string)=>void
  onCreateIn?:(parent:string,x?:number,y?:number)=>void;onDelete?:(id:string)=>void;onDeleteTransition?:(index:number)=>void;onMakeInitial?:(id:string)=>void
  onSelectTransition?:(index:number)=>void;onConnect?:(source:string,target:string)=>void;onCreate?:(x:number,y:number)=>void;onRename?:(id:string,label:string)=>void;onEnter?:(id:string)=>void;onOpenPhase?:(id:string,phase:'entry'|'do'|'exit')=>void
@@ -48,13 +48,14 @@ export default function HsmCanvas({states,transitions,layout,selected,onSelect,o
 
  const camera=useStudioCamera()
  const svg=useRef<SVGSVGElement>(null),surface=useRef<HTMLDivElement>(null),frame=useRef<number|null>(null),drag=useRef<Drag|null>(null)
- const views=useRef<Record<string,View>>({}),space=useRef(false),marker=useId().replaceAll(':',''),renameCanceled=useRef(false)
+ const views=useRef(new Map<string,View>()),space=useRef(false),marker=useId().replaceAll(':',''),renameCanceled=useRef(false)
  const [view,setView]=useState<View>({x:0,y:0,scale:1}),viewRef=useRef(view)
  const [size,setSize]=useState({width:700,height:400}),[preview,setPreview]=useState<{id:string;x:number;y:number}|null>(null)
  const [connection,setConnection]=useState<Connection|null>(null),[dragging,setDragging]=useState(false)
  const [renaming,setRenaming]=useState<string|null>(null),[name,setName]=useState(''),[externalOpen,setExternalOpen]=useState(false),[layoutMenu,setLayoutMenu]=useState(false)
  const layoutAnchor=useRef<HTMLButtonElement>(null)
  const scopeId=scope||states.find(s=>!s.parent)?.id||''
+ const viewId=JSON.stringify([viewKey,scopeId])
  const [collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(states.filter(state=>state.parent&&states.some(parent=>parent.id===state.parent&&parent.parent)).map(state=>state.id))),[dropTarget,setDropTarget]=useState('')
  const liveRuntime=!viewingHistory&&active(runtime?.status),currentState=liveRuntime?runtime?.active:null
  const runningBehaviors=liveRuntime?(runtime?.behaviors||[]).filter(item=>['ACCEPTED','RUNNING','CANCELING'].includes(item.status)&&!item.finished_at):[]
@@ -124,15 +125,42 @@ export default function HsmCanvas({states,transitions,layout,selected,onSelect,o
    return next.size===previous.size?previous:next
   })
  },[executingStates,scopeId])
- useEffect(()=>{if(!surface.current)return;let first=true;const observer=new ResizeObserver(([entry])=>{setSize({width:entry.contentRect.width,height:entry.contentRect.height});if(first&&entry.contentRect.width&&entry.contentRect.height){first=false;if(!views.current[scopeId])fitRef.current()}});observer.observe(surface.current);return()=>observer.disconnect()},[scopeId])
- useEffect(()=>{setRenaming(null);setExternalOpen(false);setLayoutMenu(false);setConnection(null);setMenu(null);const saved=views.current[scopeId];if(saved)updateView(saved);else requestAnimationFrame(()=>fitRef.current());return()=>{views.current[scopeId]=viewRef.current}},[scopeId,updateView])
+ useEffect(()=>{
+  const element=surface.current
+  if(!element)return
+  setRenaming(null);setExternalOpen(false);setLayoutMenu(false);setConnection(null);setMenu(null)
+  drag.current=null;setDragging(false);setPreview(null)
+  const key='atil.hsm.camera.'+viewId
+  let saved=views.current.get(viewId)
+  if(viewKey&&!saved)try{
+   const prior=JSON.parse(sessionStorage.getItem(key)||'null') as View|null
+   if(prior&&[prior.x,prior.y,prior.scale].every(Number.isFinite)&&prior.scale>=.15&&prior.scale<=2.5)saved=prior
+  }catch{}
+  if(saved)updateView(saved,true)
+  let initialized=false
+  const observer=new ResizeObserver(([entry])=>{
+   const {width,height}=entry.contentRect
+   if(!width||!height)return
+   setSize({width,height})
+   if(!initialized&&!saved)fitRef.current()
+   initialized=true
+  })
+  observer.observe(element)
+  return()=>{
+   observer.disconnect()
+   if(initialized){
+    views.current.set(viewId,viewRef.current)
+    if(viewKey)try{sessionStorage.setItem(key,JSON.stringify(viewRef.current))}catch{}
+   }
+  }
+ },[viewId,updateView])
  useEffect(()=>{
   if(!reveal)return
   setCollapsed(previous=>{const next=new Set(previous);let item=states.find(state=>state.id===reveal.id);for(let depth=0;item?.parent&&depth<states.length;depth++){next.delete(item.parent);item=states.find(state=>state.id===item?.parent)}return next})
   let frame=0
   frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{const box=boxRef.current[reveal.id],bounds=surface.current?.getBoundingClientRect();if(!box||!bounds){fitRef.current();return}const scale=clamp(Math.min(Math.max(camera.current().scale,readOnly?1:0),(bounds.width-72)/box.width,(bounds.height-72)/box.height),.25,1.3);updateView({x:bounds.width/2-(box.x+box.width/2)*scale,y:bounds.height/2-(box.y+box.height/2)*scale,scale})})})
   return()=>cancelAnimationFrame(frame)
- },[reveal?.nonce,reveal?.id,scopeId,updateView])
+ },[reveal?.nonce,reveal?.id,updateView])
  useEffect(()=>{
   const element=surface.current;if(!element)return
   const wheel=(event:WheelEvent)=>{

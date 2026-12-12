@@ -32,6 +32,10 @@ type CheckIssue=Diagnostic&{taskId?:string;path?:string;phase?:Phase}
 type CheckResult={key:string;status:'checking'|'passed'|'failed';message:string;issues:CheckIssue[]}
 export type OpenStateTask={kind:'ros'|'tree';reference?:string;stateId:string;stateLabel:string;phase:Phase;machineId?:string}
 type Props=PageProps & {onNavigate:(page:Workspace)=>void;onOpenRos:()=>void;onOpenTask?:(request:OpenStateTask)=>void;studioLocation?:StudioLocation}
+const locationKey=(robot:string,machine:string,scope?:string)=>'atil.hsm.position.'+JSON.stringify([robot,machine,scope])
+function readPosition(robot:string,machine:string,scope?:string):{scope?:string;selected?:string;sections?:Record<string,boolean>}{
+ try{return JSON.parse(sessionStorage.getItem(locationKey(robot,machine,scope))||'{}')||{}}catch{return {}}
+}
 const phaseLabels={entry:'进入时',do:'状态期间',exit:'离开时'}
 const newMachineId=()=>'machine_'+crypto.randomUUID().replaceAll('-','')
 const statusLabels:Record<string,string>={ENTERING:'进入状态',RUNNING:'运行中',TRANSITIONING:'切换状态',STOPPING:'正在停止',STOPPED:'已停止',SUCCEEDED:'已完成',FAILED:'执行失败',UNKNOWN:'状态待确认',CANCELED:'已取消'}
@@ -102,7 +106,11 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  },[setEditor,t])
  const selectState=(id:string,locate=false)=>{if(document.states.find(item=>item.id===id)?.do||inspectorOpen||locate)setInspectorOpen(true);if(locate)setCollapsed(previous=>{const next=new Set(previous);for(const parent of statePath(document,id))next.delete(parent);return next});setSelected(id);setEdgeIndex(null);setPhaseMenu(null);if(locate){const item=document.states.find(s=>s.id===id);if(item){setScope(item.parent||document.initial);setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))}}}
  const selectEdge=(index:number)=>{setEdgeIndex(index);setPhaseMenu(null);setInspectorOpen(true)}
- const openScope=(id:string)=>{setScope(id);setSelected(id);setEdgeIndex(null);setPhaseMenu(null)}
+ const openScope=(id:string)=>{
+  const saved=readPosition(robotKey,current?.id||draftId,id)
+  setScope(id);setSelected(saved.selected&&descendants(document,id).has(saved.selected)?saved.selected:id)
+  setEdgeIndex(null);setPhaseMenu(null);setReveal(undefined)
+ }
  const undo=useCallback((redo=false)=>{
   const h=history.current,source=redo?h.future:h.past;if(!source.length)return
   const next=source.pop()!;if(redo)h.past.push(snapshotRef.current);else h.future.push(snapshotRef.current)
@@ -206,7 +214,11 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   if(dirty&&loaded){try{localStorage.removeItem(current?'agro.hsm.draft.'+current.id:'agro.hsm.unsaved.'+robotKey)}catch{}}
   let next=snapshotOf(machine);const base=fingerprint(next);let recovered=false
   if(restore){try{const cached=JSON.parse(localStorage.getItem('agro.hsm.draft.'+machine.id)||'null');if(cached?.base===base&&cached?.snapshot){next=cached.snapshot;recovered=true}}catch{}}
-  setCurrent(machine);setEditor(next);setSavedFingerprint(base);setSelected(next.document.states.find(s=>s.parent)?.id||next.document.initial);setScope(next.document.initial);setEdgeIndex(null);setError('');setSaveFailedAt('');setNotice(recovered?t("已恢复本地未保存草稿"):'');resetHistory()
+  const position=readPosition(robotKey,machine.id),root=next.document.initial
+  const layer=position.scope&&next.document.states.some(s=>s.id===position.scope)?position.scope:root
+  setCurrent(machine);setEditor(next);setSavedFingerprint(base);setReveal(undefined);setScope(layer)
+  setSelected(position.selected&&next.document.states.some(s=>s.id===position.selected)?position.selected:next.document.states.find(s=>s.parent===layer)?.id||layer)
+  setEdgeIndex(null);setError('');setSaveFailedAt('');setNotice(recovered?t("已恢复本地未保存草稿"):'');resetHistory()
   return true
  }
  async function create(){
@@ -315,7 +327,7 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   return()=>observer.disconnect()
  },[])
  useEffect(()=>{if(loaded)void refreshTreeUses()},[loaded,client])
- useEffect(()=>{setCollapsed(new Set(document.states.filter(state=>state.parent&&!statePath(document,selected).includes(state.id)&&document.states.some(child=>child.parent===state.id)).map(state=>state.id)));setSectionOpen({})},[current?.id,draftId,loaded])
+ useEffect(()=>{setCollapsed(new Set(document.states.filter(state=>state.parent&&!statePath(document,selected).includes(state.id)&&document.states.some(child=>child.parent===state.id)).map(state=>state.id)));setSectionOpen(loaded?readPosition(robotKey,current?.id||draftId).sections||{}:{})},[current?.id,draftId,loaded])
  useEffect(()=>{
   let valid=true;const generation=++epoch.current;setLoaded(false)
   Promise.all([client.request<Json>('/state-machines'),client.request<Json>('/trees/behaviors'),client.request<Json>('/ros/tasks'),client.request<Json>('/robot-systems')]).then(([machineData,treeData,taskData,robots])=>{
@@ -331,9 +343,9 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    if(unsaved){setCurrent(null);setDraftId(unsaved.id);setEditor(unsaved.snapshot);setSavedFingerprint('');setSelected(unsaved.snapshot.document.initial);setScope(unsaved.snapshot.document.initial);setNotice(t('已恢复 {0} 的未保存修改',{0:unsaved.snapshot.title}))}
    else if(latest){let next=snapshotOf(latest);const base=fingerprint(next);try{const cached=JSON.parse(localStorage.getItem('agro.hsm.draft.'+latest.id)||'null');if(cached?.base===base&&cached?.snapshot){next=cached.snapshot;setNotice(t('已恢复 {0} 的未保存修改',{0:next.title}))}}catch{}setCurrent(latest);setEditor(next);setSavedFingerprint(base);setSelected(next.document.states.find(s=>s.parent)?.id||next.document.initial);setScope(next.document.initial)}
    else{const next=blankMachine(t);setCurrent(null);setEditor(next);setSavedFingerprint('');setSelected(next.document.initial);setScope(next.document.initial)}
-   const recovered=unsaved?.snapshot.document||latest?.document,recoveredId=unsaved?.id||latest?.id
+   const recovered=snapshotRef.current.document,recoveredId=unsaved?.id||latest?.id
    if(recovered&&location&&location.machineId===recoveredId){
-    if(recovered.states.some(item=>item.id===location?.selected)){setSelected(location.selected!);setReveal(previous=>({id:location!.selected!,nonce:(previous?.nonce||0)+1}))}
+    if(recovered.states.some(item=>item.id===location?.selected))setSelected(location.selected!)
     if(recovered.states.some(item=>item.id===location?.scope))setScope(location.scope!)
     if(typeof location.inspector==='boolean')setInspectorOpen(location.inspector)
     if(typeof location.outline==='boolean')setOutlineOpen(location.outline)
@@ -345,15 +357,16 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  useEffect(()=>{
   if(!loaded||!studioLocation||studioLocation.taskId||studioLocation.treeId||studioSeen.current===studioLocation||(!studioLocation.machineId&&!studioLocation.stateId))return
   const target=studioLocation.machineId?machines.find(item=>item.id===studioLocation.machineId):current
-  if(studioLocation.machineId&&!target)return
+  if(studioLocation.machineId&&!target&&studioLocation.machineId!==draftId)return
   studioSeen.current=studioLocation
   void (async()=>{
    if(target&&target.id!==current?.id&&!await loadMachine(target))return
    const spec=snapshotRef.current.document,id=studioLocation.stateId||spec.initial,item=spec.states.find(candidate=>candidate.id===id)
    if(!item)return
-   setSelected(id);setEdgeIndex(null);setScope(item.parent||spec.initial);setInspectorOpen(true);setHistoryEvent(null)
+   const sameState=selected===id&&(!target||current?.id===target.id)
+   setSelected(id);setEdgeIndex(null);setInspectorOpen(true);setHistoryEvent(null)
+   if(!sameState){setScope(item.parent||spec.initial);setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))}
    setCollapsed(previous=>{const next=new Set(previous);for(const identity of statePath(spec,id))next.delete(identity);return next})
-   setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))
    if(studioLocation.section==='diagnostics')setBottom('diagnostics')
    const phase=studioLocation.field?.match(/(?:^|\.)(entry|do|exit)(?:\.|$)/)?.[1] as Phase|undefined
    if(phase||studioLocation.field)revealBinding(id,phase||'do',studioLocation.field)
@@ -377,8 +390,13 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  },[current?.id,draftId,robotKey,currentFingerprint,savedFingerprint,dirty,loaded])
  useEffect(()=>{
   if(!loaded||!robotKey)return
-  try{sessionStorage.setItem('atil.hsm.location.'+robotKey,JSON.stringify({machineId:current?.id||draftId,selected,scope,inspector:inspectorOpen,outline:outlineOpen}))}catch{}
- },[loaded,robotKey,current?.id,draftId,selected,scope,inspectorOpen,outlineOpen])
+  const machineId=current?.id||draftId
+  try{
+   sessionStorage.setItem('atil.hsm.location.'+robotKey,JSON.stringify({machineId,selected,scope,inspector:inspectorOpen,outline:outlineOpen}))
+   sessionStorage.setItem(locationKey(robotKey,machineId),JSON.stringify({selected,scope,sections:sectionOpen}))
+   sessionStorage.setItem(locationKey(robotKey,machineId,scope),JSON.stringify({selected}))
+  }catch{}
+ },[loaded,robotKey,current?.id,draftId,selected,scope,inspectorOpen,outlineOpen,sectionOpen])
  useEffect(()=>{
   if(!loaded||!current||!dirty||Object.entries(invalidFields).some(([key,value])=>value&&(key.startsWith('variable:')?key.slice(9) in document.variables:key==='guard:'+edgeIndex))||saveFailedAt===currentFingerprint||busy)return
   const timer=window.setTimeout(()=>{void save(false)},1100);return()=>clearTimeout(timer)
@@ -623,7 +641,7 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    <AnimatePresence initial={false}>{hasOutline&&<SpatialPanel width="var(--state-outline-width)" className="wb-navigator" aria-label={t("状态目录")}><div className="wb-pane-title"><span>{t("状态目录")}</span><span>{document.states.filter(item=>item.parent).length}</span></div><div className="wb-project-name"><input aria-label={t("状态机名称")} value={title} maxLength={80} onChange={event=>edit(draft=>{draft.title=event.target.value},'title')}/></div><input className="wb-outline-search" type="search" aria-label={t("筛选状态")} placeholder={t("查找状态")} value={filter} onChange={event=>setFilter(event.target.value)}/><p className="wb-outline-hint">{t('拖动边缘排序，中间设为子状态')}</p><div className="wb-state-tree" onDragEnd={endStateDrag}>{lineage(document.initial)}</div><div className="wb-outline-footer"><button onClick={()=>addState()}>{tinyIcon('plus')}{t("添加状态")}</button><div className="wb-outline-order"><button className="wb-icon-button wb-order-up" aria-label={t('上移状态「{0}」',{0:state?.label||''})} title={t('上移')+' · Alt ↑'} disabled={!!busy||edgeIndex!==null||selectedOrder<=0} onClick={()=>moveState(selected,-1)}>{tinyIcon('chevron')}</button><button className="wb-icon-button wb-order-down" aria-label={t('下移状态「{0}」',{0:state?.label||''})} title={t('下移')+' · Alt ↓'} disabled={!!busy||edgeIndex!==null||selectedOrder<0||selectedOrder>=selectedSiblings.length-1} onClick={()=>moveState(selected,1)}>{tinyIcon('chevron')}</button></div><button className="wb-icon-button" aria-label={t("更多工程操作")} onClick={()=>setAddMenu(!addMenu)}>•••</button>{addMenu&&<div className="wb-outline-menu"><button onClick={()=>{addState(selected);setAddMenu(false)}}>{t("在选中状态内添加")}</button><button onClick={()=>{setBottom('variables');setAddMenu(false)}}>{t("编辑状态变量")}</button><button className="wb-danger" disabled={!current||currentRunning||!!busy} onClick={()=>{setAddMenu(false);void deleteMachine()}}>{t("删除状态机")}</button></div>}</div></SpatialPanel>}</AnimatePresence>
    <main className={"wb-main"+(historyEvent?" is-history":"")}><div className="wb-document-bar"><nav aria-label={t("画布层级")} className="wb-breadcrumb">{ancestors.map((item,index)=><span key={item.id}>{index>0&&tinyIcon('chevron')}<button aria-current={index===ancestors.length-1?'location':undefined} onClick={()=>openScope(item.id)}>{item.label}</button></span>)}</nav><button className="wb-icon-button" title={t("添加状态")} aria-label={t("添加状态")} onClick={()=>addState()}>{tinyIcon('plus')}</button></div>
     {historyEvent&&<div className="wb-history-banner"><span>{t('正在查看历史转换')} · {historyEvent.event} · {stateNames([historyEvent.source,historyEvent.target].filter(Boolean))}</span><button onClick={()=>setHistoryEvent(null)}>{t('返回实时状态')}</button></div>}
-    <HsmCanvas states={document.states} transitions={document.transitions} layout={layout} selected={selected} scope={scope} reveal={reveal} selectedTransition={edgeIndex} onSelect={id=>selectState(id)} onSelectTransition={selectEdge} onEnter={openScope} onReparent={reparent} onCreateIn={(parent,x,y)=>addState(parent,x,y)} onDelete={id=>removeSelection(id,null)} onDeleteTransition={index=>removeSelection(selected,index)} onMakeInitial={id=>{const child=document.states.find(item=>item.id===id);if(child?.parent)changeState(child.parent,{initial:id})}} onMove={(id,x,y)=>edit(draft=>{draft.layout.positions[id]=[x,y]})} onReset={(all,collapsed)=>edit(draft=>{draft.layout.positions=arrangeHsmPositions(draft.document.states,draft.document.transitions,draft.layout.positions,all?draft.document.initial:scope,!!all,collapsed)})} onConnect={connect} onCreate={(x,y)=>addState(scope,x,y)} onRename={(id,label)=>changeState(id,{label})} onOpenPhase={(id,phase)=>{const item=document.states.find(s=>s.id===id);if(item?.[phase])openTask(phase,undefined,id);else{setSelected(id);setEdgeIndex(null);setInspectorOpen(true);setSectionOpen(previous=>({...previous,[id+':behaviors']:true}));setPhaseMenu(phase)}}} activePath={viewedPath} runtime={runtime} viewingHistory={!!historyEvent} transitionPreview={preview||historyPlan} taskLabels={taskLabels}/>
+    <HsmCanvas key={current?.id||draftId} viewKey={loaded?JSON.stringify([robotKey,current?.id||draftId]):undefined} states={document.states} transitions={document.transitions} layout={layout} selected={selected} scope={scope} reveal={reveal} selectedTransition={edgeIndex} onSelect={id=>selectState(id)} onSelectTransition={selectEdge} onEnter={openScope} onReparent={reparent} onCreateIn={(parent,x,y)=>addState(parent,x,y)} onDelete={id=>removeSelection(id,null)} onDeleteTransition={index=>removeSelection(selected,index)} onMakeInitial={id=>{const child=document.states.find(item=>item.id===id);if(child?.parent)changeState(child.parent,{initial:id})}} onMove={(id,x,y)=>edit(draft=>{draft.layout.positions[id]=[x,y]})} onReset={(all,collapsed)=>edit(draft=>{draft.layout.positions=arrangeHsmPositions(draft.document.states,draft.document.transitions,draft.layout.positions,all?draft.document.initial:scope,!!all,collapsed)})} onConnect={connect} onCreate={(x,y)=>addState(scope,x,y)} onRename={(id,label)=>changeState(id,{label})} onOpenPhase={(id,phase)=>{const item=document.states.find(s=>s.id===id);if(item?.[phase])openTask(phase,undefined,id);else{setSelected(id);setEdgeIndex(null);setInspectorOpen(true);setSectionOpen(previous=>({...previous,[id+':behaviors']:true}));setPhaseMenu(phase)}}} activePath={viewedPath} runtime={runtime} viewingHistory={!!historyEvent} transitionPreview={preview||historyPlan} taskLabels={taskLabels}/>
     <div className="wb-bottom-tabs" role="tablist" aria-label={t("运行与诊断")}>{(['runtime','variables','diagnostics'] as const).map(tab=><button key={tab} role="tab" aria-selected={bottom===tab} onClick={()=>setBottom(bottom===tab?null:tab)}>{tab==='runtime'?t("执行记录"):tab==='variables'?t("变量"):t("诊断")}{tab==='diagnostics'&&diagnostics.length>0&&<span className="wb-count">{diagnostics.length}</span>}</button>)}<span>{t('当前层 {0} · 全部状态 {1} · 转换 {2}',{0:children(scope).length,1:document.states.filter(item=>item.parent).length,2:document.transitions.length})}</span>{bottom&&<button className="wb-icon-button" aria-label={t("收起底部面板")} onClick={()=>setBottom(null)}>{tinyIcon('close')}</button>}</div>
     <AnimatePresence initial={false}>{bottom&&<motion.section initial={{height:0,paddingTop:0,paddingBottom:0,opacity:0}} animate={{height:188,paddingTop:12,paddingBottom:12,opacity:1}} exit={{height:0,paddingTop:0,paddingBottom:0,opacity:0}} transition={{...springs.spatial,opacity:fade}} className="wb-bottom-panel" aria-label={bottom==='runtime'?t("执行记录"):bottom==='variables'?t("状态变量"):t("诊断")}>
      {bottom==='runtime'&&<><div className="wb-runtime-heading"><span className={'wb-live-dot'+(currentRunning?'':' is-idle')}/><strong>{runtime?t(statusLabels[runtime.status]||runtime.status):t("尚未运行")}</strong><span>{runtime?.active?document.states.find(s=>s.id===runtime.active)?.label||runtime.active:t("保存并运行后在此查看状态转换")}</span><button onClick={()=>onNavigate('runtime')}>{t("运行观察 ")}{tinyIcon('chevron')}</button></div>{runtime?.pending_events>0&&<span className="wb-subtle-text">{t("队列中有 ")}{runtime?.pending_events} {t(" 个事件")}</span>}{runtime?.error&&<div className="wb-inline-error">{runtime.error}</div>}{currentRunning&&runtime?.attention?.map((item:Json)=><button className="wb-attention" key={item.instance_id||item.state_id} onClick={()=>{selectState(item.state_id,true);setInspectorOpen(true)}}><strong>{t("行为失败待处理")}</strong><span>{document.states.find(state=>state.id===item.state_id)?.label} · {item.reason}</span><small>{t("定位状态并检查失败转换")}</small></button>)}{runtime?.events?.length>0&&<DisclosureCard title={t('执行记录')} count={runtime?.events?.length||0}><div className="wb-event-log">{[...(runtime?.events||[])].reverse().slice(0,30).map((entry:Json,index)=><button key={index} aria-pressed={!!historyEvent&&JSON.stringify(historyEvent)===JSON.stringify(entry)} onClick={()=>{setHistoryEvent(entry);const id=entry.target||entry.to||entry.active;if(document.states.some(s=>s.id===id)){selectState(id);setScope(document.initial);setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))}}}><span>{entry.event||entry.type||t("状态转换")}</span><span>{entry.source?document.states.find(s=>s.id===entry.source)?.label||entry.source:''}{entry.target?' → '+(document.states.find(s=>s.id===entry.target)?.label||entry.target):''}</span><small>{entry.reason||entry.status||''}</small></button>)}</div></DisclosureCard>}{currentRunning&&<DisclosureCard title={t('可发送的事件')}><div className="wb-fire-events">{document.transitions.filter((edge,index,all)=>runtime?.path?.includes(edge.source)&&all.findIndex(item=>item.event===edge.event&&runtime?.path?.includes(item.source))===index).map(edge=><button key={edge.event} disabled={!!busy} onClick={()=>void fire(edge.event)}>{t("发送 ")}{edge.event}</button>)}</div></DisclosureCard>}{runtime?.behaviors?.length>0&&<div className="wb-behavior-status">{runtime?.behaviors.map((behavior:Json)=><DisclosureCard key={behavior.id} title={(document.states.find(item=>item.id===behavior.state_id)?.label||behavior.state_id)+' / '+t(phaseLabels[behavior.phase as Phase])} status={t(statusLabels[behavior.status]||behavior.status)}><button className="wb-behavior-link" onClick={()=>openTask(behavior.phase,undefined,behavior.state_id)}>{taskLabels[behavior.reference]||behavior.reference}{tinyIcon('chevron')}</button>{behavior.error&&<p className="wb-inline-error">{behavior.error}</p>}{behavior.feedback&&<pre className="wb-feedback">{JSON.stringify(behavior.feedback,null,2)}</pre>}</DisclosureCard>)}</div>}</>}
