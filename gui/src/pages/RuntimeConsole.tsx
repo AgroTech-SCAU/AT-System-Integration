@@ -36,6 +36,7 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  const [stopStartedAt,setStopStartedAt]=useState(''),[stopJobId,setStopJobId]=useState('')
  const [error,setError]=useState(''),[message,setMessage]=useState('')
  const [event,setEvent]=useState(''),[variables,setVariables]=useState('{}'),[showRecords,setShowRecords]=useState(false),[inspected,setInspected]=useState<Json|null>(null)
+ const [treeFocus,setTreeFocus]=useState<{id:string;nonce:number}>()
  const [dockOpen,setDockOpen]=useState(true),[dockChoice,setDockChoice]=useState<{scope:string;id:DockTab}>()
  const [reveal,setReveal]=useState<{id:string;nonce:number}>(),[now,setNow]=useState(Date.now())
  const dockToggle=useRef<HTMLButtonElement>(null)
@@ -77,7 +78,7 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  const trees=useRuntimeSource(client,robotId,'/trees/behaviors',3500)
  const ros=useRuntimeSource(client,robotId,'/ros/tasks',5000)
  const records=useRuntimeSource(client,robotId,'/studio/flow-runs',tab==='history'?1800:6000)
- const taskDetail=useRuntimeSource(client,robotId,taskId?'/tasks/'+encodeURIComponent(taskId):'',1000,true)
+ const taskDetail=useRuntimeSource(client,robotId,tab==='tree'&&taskId?'/tasks/'+encodeURIComponent(taskId):'',1000,true)
  const flowDetail=useRuntimeSource(client,robotId,tab==='history'&&historyId?'/studio/flow-runs/'+encodeURIComponent(historyId):'',1200,true)
  const session:Json|null=flowStatus.data?.session||null,deployment=deploymentStatus.data
  const taskRuns:Json[]=taskStatus.data?.tasks||[],jobs:Json[]=jobStatus.data?.jobs||[],flowRuns:Json[]=records.data?.runs||[]
@@ -227,7 +228,6 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  function inspectBehavior(behavior:Json){
   setInspected(behavior)
   selectDock('details')
-  if(behavior.task_run_id)setTaskId(behavior.task_run_id)
  }
  const selectedSession=session?.machine_id===flowId?session:null
  const flowRunCutoff=kind==='flow'?currentJob?.started_at||attempt?.started_at:undefined
@@ -252,13 +252,35 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  const lastFeedback=[...relevantBehaviors].reverse().find(behavior=>feedbackFields(behavior.feedback).length)
  const artifactRun=(tab==='flow'||tab==='history'&&!showRecords)&&shownSession&&canShowArtifacts(shownSession)?shownSession:null
  const graphAvailable=!!machine&&(tab==='flow'||tab==='history'&&!showRecords&&!!history)
- const treeAvailable=tab==='tree'&&!!task?.snapshot?.definition
+ // The flow owns its child task IDs. Never fall back to a standalone run or a
+ // previous invocation of the same tree, even when the current node has no feedback
+ const liveTrees=tab==='flow'&&active(shownSession?.status)?relevantBehaviors.filter(item=>
+  item.task_run_id&&!item.reference?.startsWith('ros:')&&active(item.status)&&!item.finished_at):[]
+ const liveTree=liveTrees.find(item=>item.id===treeFocus?.id)||liveTrees.find(item=>item.state_id===selected&&item.phase==='do')||
+  liveTrees.find(item=>item.state_id===selected)||liveTrees.find(item=>item.state_id===shownSession?.active)||liveTrees[0]
+ const treeAvailable=tab==='tree'?!!task?.snapshot?.definition:!!liveTree
  const dockScope=[tab,tab==='tree'?taskId:shownSession?.id||machine?.id].join(':')
  const choiceKey=dockScope+(artifactRun?':result':'')
- const defaultPane:DockTab=treeAvailable?'tree':artifactRun?'artifacts':'graph'
- const pane=dockChoice?.scope===choiceKey&&(dockChoice.id!=='details'||inspectedBehavior)&&(dockChoice.id!=='graph'||graphAvailable)?dockChoice.id:defaultPane
+ const defaultPane:DockTab=tab==='tree'&&treeAvailable?'tree':artifactRun?'artifacts':'graph'
+ const pane=dockChoice?.scope===choiceKey&&(dockChoice.id!=='tree'||treeAvailable)&&(dockChoice.id!=='details'||inspectedBehavior)&&(dockChoice.id!=='graph'||graphAvailable)?dockChoice.id:defaultPane
+ const treeBehavior=pane==='details'&&inspectedBehavior?.task_run_id?inspectedBehavior:liveTree
+ const flowTaskId=graphAvailable?treeBehavior?.task_run_id:''
+ const flowDetailTask=useRuntimeSource(client,robotId,flowTaskId?'/tasks/'+encodeURIComponent(flowTaskId):'',850,true)
+ const child=flowDetailTask.data
+ const frozenId=shownSession?.dependencies?.[treeBehavior?.reference]?.id
+ const treeTask=child&&child.task_run_id===flowTaskId&&(!child.control_group||child.control_group===shownSession?.id)&&
+  (!frozenId||child.snapshot?.definition?.id===frozenId)?child:null
+ const treeUnavailable=flowDetailTask.stale||!!child&&!treeTask
  const graphOpen=dockOpen&&pane==='graph'&&graphAvailable
  function selectDock(id:DockTab){setDockOpen(true);setDockChoice({scope:choiceKey,id})}
+ function openLiveTree(behavior:Json){
+  setTreeFocus(previous=>({id:behavior.id,nonce:(previous?.nonce||0)+1}))
+  selectDock('tree')
+ }
+ function openPhase(stateId:string,phase:'entry'|'do'|'exit'){
+  const behavior=liveTrees.find(item=>item.state_id===stateId&&item.phase===phase)
+  if(behavior)openLiveTree(behavior)
+ }
  function hideDock(){setDockOpen(false);dockToggle.current?.focus({preventScroll:true})}
  const editable=statusConnected&&tab==='flow'&&shownSession&&active(shownSession.status)&&shownSession.status!=='STOPPING'
  function openState(stateId:string){sessionStorage.setItem('atil.flow.reveal',JSON.stringify({machineId:machine?.id,stateId}));onNavigate('editor')}
@@ -279,13 +301,13 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  function showGraph(index=-1){
   locateState(index)
  }
+ useEffect(()=>{setSelected('');setInspected(null);setReview(null);setReveal(undefined);setTreeFocus(undefined)},[shownSession?.id])
  useEffect(()=>{
   if(tab==='flow'&&graphOpen&&!selected&&shownSession?.active&&active(shownSession.status)){
    const id=shownSession.active
    setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))
   }
  },[graphOpen,tab,selected,shownSession?.active,shownSession?.id])
- useEffect(()=>{setSelected('');setInspected(null);setReview(null);setReveal(undefined)},[shownSession?.id])
  const busyStage=stopping||['STOPPING','CANCELING'].includes(activity.status||'')
  const runtimeStatus=!statusConnected?t('运行状态待刷新'):busyStage?t('正在停止'):preparing||deploymentBusy?t('准备执行'):activity.status?t(runtimeStatusNames[activity.status]||activity.status):preparationCancelled?t('准备已取消'):failedPreparation?t('准备失败'):tab==='history'?t('查看历史记录'):t(runtimeStatusNames[(tab==='tree'?task?.state:shownSession?.status)||'']||'尚未运行')
  const canStop=['READY','UNKNOWN'].includes(deployment?.state)||stopBusy||preparing||deploymentBusy||!!deployment?.modules?.length||activity.blocked||!statusConnected
@@ -316,22 +338,38 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
     readOnly states={states as any} transitions={machine.document.transitions}
     layout={machine.layout?.positions?machine.layout:{...machine.layout,positions:{}}} scope={machine.document.initial}
     selected={selected||shownSession?.active||''} onSelect={id=>{setSelected(id);if(historyEvent>=0&&id!==path.at(-1))setReview(null)}}
-    onMove={()=>{}} onReset={()=>{}} activePath={path} runtime={tab==='history'?null:shownSession}
+    onOpenPhase={openPhase} onMove={()=>{}} onReset={()=>{}} activePath={path} runtime={tab==='history'?null:shownSession}
     viewingHistory={tab==='history'} taskLabels={taskLabels} reveal={reveal}/>
   </div>
   {selectedState&&<div className="runtime-selected-state">
    <strong>{selectedState.label}</strong><button onClick={()=>openState(selectedState.id)}>{t('在编排中打开')}</button>
    <p>{machine.layout?.runtime_view?.states?.[selectedState.id]?.description}</p>
-   {(['entry','do','exit'] as const).map(phase=><p key={phase}>{t(phase==='entry'?'进入时':phase==='do'?'状态期间':'离开时')} · {taskLabels[selectedState[phase]]||selectedState[phase]||t('未设置行为')}</p>)}
+   {(['entry','do','exit'] as const).map(phase=>{
+    const behavior=liveTrees.find(item=>item.state_id===selectedState.id&&item.phase===phase)
+    return <p key={phase}>{t(phase==='entry'?'进入时':phase==='do'?'状态期间':'离开时')} · {taskLabels[selectedState[phase]]||selectedState[phase]||t('未设置行为')}
+     {behavior&&<button className="runtime-tree-link" onClick={()=>openLiveTree(behavior)}>{t('行为树视图')}</button>}
+    </p>
+   })}
   </div>}
  </section>})
  if(artifactRun)panes.push({id:'artifacts',label:t('运行附件'),content:<RunArtifacts client={client} run={artifactRun}/>})
+ function flowTree(behavior:Json,followActive=false){
+  if(behavior.task_run_id!==flowTaskId)return null
+  return <div className="runtime-tree-pane">
+   {followActive&&<div className="runtime-tree-origin"><span>{states.find(state=>state.id===behavior.state_id)?.label||behavior.state_id} · {t(behavior.phase==='entry'?'进入时':behavior.phase==='exit'?'离开时':'状态期间')}</span>
+    <strong>{taskLabels[behavior.reference]||behavior.reference}</strong>
+   </div>}
+   {treeUnavailable&&<p className="runtime-connection-note" role="status">{t('运行状态待刷新')}</p>}
+   {treeTask?.snapshot?.definition?.document?<RuntimeTree key={flowTaskId+':'+(followActive?treeFocus?.nonce||0:0)} showSteps followActive={followActive&&active(treeTask.state)} task={treeTask} language={language}/>:!treeUnavailable&&<p role="status">{t(treeTask?'未记录':'正在读取行为树')}</p>}
+  </div>
+ }
+ if(liveTree)panes.push({id:'tree',label:t('行为树视图'),content:flowTree(liveTree,true)})
  if(treeAvailable&&task)panes.push({id:'tree',label:t('行为树视图'),content:<div className="runtime-tree-pane"><RuntimeTree task={task} language={language}/></div>})
  if((graphAvailable||artifactRun)&&inspectedBehavior)panes.push({id:'details',label:t('任务详情'),content:<section key={inspectedBehavior.id} className="runtime-detail">
   <strong>{taskLabels[inspectedBehavior.reference]||inspectedBehavior.reference}</strong>
-  <Feedback feedback={inspectedBehavior.feedback}/>
+  {(!inspectedBehavior.task_run_id||feedbackFields(inspectedBehavior.feedback).length>0)&&<Feedback feedback={inspectedBehavior.feedback}/>}
   {inspectedBehavior.error&&<p className="runtime-error">{inspectedBehavior.error.reason||String(inspectedBehavior.error)}</p>}
-  {inspectedBehavior.task_run_id&&task&&task.task_run_id===inspectedBehavior.task_run_id&&<div className="runtime-tree-pane"><RuntimeTree task={task} language={language}/></div>}
+  {inspectedBehavior.task_run_id&&pane==='details'&&flowTree(inspectedBehavior)}
   <DisclosureCard title={t('任务原始数据')}><pre>{JSON.stringify(inspectedBehavior,null,2)}</pre></DisclosureCard>
  </section>})
  const compact=!!(activity.canCancel||preparing||stopping||deploymentBusy)
@@ -398,7 +436,7 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
      {task&&<>{!activity.canCancel&&<StopRecovery key={task.task_run_id} client={client} run={task} onRecovered={()=>{void taskDetail.refresh();void taskStatus.refresh();window.dispatchEvent(new Event('agro:ros:refresh'))}}/>}<DisclosureCard title={t('任务原始数据')}><pre>{JSON.stringify(task,null,2)}</pre></DisclosureCard></>}
     </>:tab==='history'&&showRecords?<div className="runtime-records"><Records client={client} observation={observation} language={language} changed={async()=>{}}/></div>:<>
      {tab==='history'&&!history?<div className="runtime-empty"><h2>{t(flowDetail.stale||records.stale?'运行记录待刷新':historyId||!records.ready?'正在读取运行记录':flowRuns.length?'选择一条运行记录':'尚无流程运行记录')}</h2><p>{t('历史视图使用执行时保存的定义与数据')}</p></div>:<>
-      <FlowOverview run={preparing&&!stopping&&tab==='flow'?null:shownSession} machine={preparing&&!stopping&&tab==='flow'?machines.find(item=>item.id===flowId):machine} taskLabels={taskLabels} preparing={preparing&&!stopping&&tab==='flow'} stopping={stopping&&tab==='flow'} failedPreparation={failedPreparation} preparationCancelled={preparationCancelled} deployment={tab==='history'?null:displayedDeployment} job={stopping?null:currentJob} now={now} historical={tab==='history'} onInspect={inspectBehavior} onOpenState={openState} onLocate={pinState}/>
+      <FlowOverview run={preparing&&!stopping&&tab==='flow'?null:shownSession} machine={preparing&&!stopping&&tab==='flow'?machines.find(item=>item.id===flowId):machine} taskLabels={taskLabels} preparing={preparing&&!stopping&&tab==='flow'} stopping={stopping&&tab==='flow'} failedPreparation={failedPreparation} preparationCancelled={preparationCancelled} deployment={tab==='history'?null:displayedDeployment} job={stopping?null:currentJob} now={now} historical={tab==='history'} treeTask={treeUnavailable?null:treeTask} onShowTree={openLiveTree} onInspect={inspectBehavior} onOpenState={openState} onLocate={pinState}/>
       {shownSession&&!activity.canCancel&&<StopRecovery key={shownSession.id} client={client} run={shownSession} onRecovered={()=>{if(tab==='history')void flowDetail.refresh();void flowStatus.refresh();window.dispatchEvent(new Event('agro:ros:refresh'))}}/>}
       {shownSession&&!active(shownSession.status)&&lastFeedback&&<DisclosureCard title={t('最近任务反馈')} summary={taskLabels[lastFeedback.reference]||lastFeedback.reference}>
        <Feedback feedback={lastFeedback.feedback}/>

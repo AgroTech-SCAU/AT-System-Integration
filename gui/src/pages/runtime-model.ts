@@ -1,3 +1,4 @@
+import {active} from './runtime-activity'
 import type {Json} from './shared'
 
 export const runtimeStatusNames:Record<string,string>={ACCEPTED:'准备执行',ENTERING:'进入状态',RUNNING:'运行中',TRANSITIONING:'正在切换',STOPPING:'正在停止',STOPPED:'已停止',SUCCEEDED:'执行成功',FAILED:'执行失败',CANCELED:'已取消',CANCELING:'正在停止',UNKNOWN:'需要核对设备'}
@@ -70,6 +71,25 @@ export function feedbackFields(feedback:unknown):[string,unknown][]{
  const order=['phase','stage','message','reason','progress']
  return entries.filter(([,item])=>typeof item!=='string'||item.trim()).sort(([a],[b])=>(order.includes(a)?order.indexOf(a):9)-(order.includes(b)?order.indexOf(b):9)).slice(0,8)
 }
+// Runtime paths identify an invocation, while editor IDs repeat across subtree calls
+export function treePathLabel(task:Json,path:string){
+ const labels=task.snapshot?.definition?.layout?.labels||{}
+ return path.split('/').map(id=>labels[id]||id).join(' → ')
+}
+export function runningTreeNodes(task:Json):{path:string;operation?:Json}[]{
+ if(!active(task.state))return []
+ const nodes:Json[]=(task.nodes||[]).filter((node:Json)=>node.state==='RUNNING')
+ const operations:Json[]=(task.operations||[]).filter((item:Json)=>active(item.state)&&
+  (!item.task_run_id||item.task_run_id===task.task_run_id))
+ if(operations.length)return operations.map(operation=>{
+  const node=nodes.find(item=>item.operation_node_id===operation.node_id)||
+   task.snapshot?.definition?.node_mapping?.find((item:Json)=>item.operation_node_id===operation.node_id)
+  return {path:node?.path||operation.node_id||operation.operation_id,operation}
+ })
+ const leaves=nodes.filter(node=>node.operation_node_id)
+ return (leaves.length?leaves:nodes).map(node=>({path:node.path}))
+}
+
 export type EventGroup={start:number;length:number;repeats:number;events:Json[]}
 const eventKey=(event:Json)=>JSON.stringify([event.type,event.event,event.source,event.target,event.handled_by,event.status])
 export function groupedEvents(events:Json[]):EventGroup[]{

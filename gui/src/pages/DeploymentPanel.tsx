@@ -46,6 +46,10 @@ export default function DeploymentPanel({client,kind,reference,onReady,running=f
  {issues.map((issue:Json,index:number)=><div className="list-card" key={index}><div><strong>{t(issue.reason)}</strong>{issue.path&&<small>{issue.path}</small>}</div>{issue.target&&<button onClick={()=>void configure(issue.target as StudioLocation)}>{t('前往配置')}</button>}</div>)}
  {report?.execution_notes?.map((note:Json,index:number)=><div className="list-card" key={'note-'+index}><div><strong>{note.name}</strong><small>{t(note.reason)}</small></div><button onClick={()=>void configure(note.target as StudioLocation)}>{t('查看环境')}</button></div>)}
  {report?.offline_ready&&report?.prepare_ready&&!unavailable&&!running&&!stopping&&<p role="status">{t('已保存配置检查通过，确认设备环境后可开始运行')}</p>}
+ {!!report?.tasks?.length&&<div className="runtime-required-tasks">
+  <strong>{t('ROS 任务')} · {report.tasks.length}</strong>
+  <span>{report.tasks.map((task:Json)=>task.name||task.id).join(' · ')}</span>
+ </div>}
  <DisclosureCard title={t('所需启动模块')} count={modules.length} summary={t(deploymentLabel||'子系统启动计划')}>
  {modules.map((module:Json)=>{const measured=actual.find(value=>value.id===module.id);return <DisclosureCard key={module.id} title={module.name} summary={[module.package,module.executable||module.plugin].filter(Boolean).join(' / ')} status={t(moduleStates[measured?.state]||measured?.state||'待启动')}>{measured&&details(measured,['STARTING','STOPPING'].includes(measured.state))}{showHealth(measured?.health,measured?.state==='STARTING')}<div className="buttons"><button onClick={()=>void configure({page:'overview',workspaceId:module.workspace_id,section:'modules'})}>{t('配置此启动模块')}</button><button disabled={loadingLog} onClick={()=>void readLogs(module)}>{t('查看日志')}</button></div></DisclosureCard>})}
  {!modules.length&&<p className="muted">{t('此工作流没有由软件管理的启动模块')}</p>}

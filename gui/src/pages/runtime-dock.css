@@ -29,6 +29,9 @@
 .atil-shell .runtime-pane{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
 .atil-shell .runtime-pane .runtime-graph-section{min-height:100%;display:flex;flex-direction:column;background:transparent}
 .atil-shell .runtime-pane .runtime-flow-graph{height:auto;min-height:255px;flex:1 0 255px;border-radius:0;border-inline:0}
+.atil-shell .runtime-flow-graph .wb-graph text,.atil-shell .runtime-flow-graph .wb-canvas-tools button{font-family:var(--ui);font-style:normal}
+.atil-shell .runtime-flow-graph .wb-node-title{font-size:14px}
+.atil-shell .runtime-flow-graph :is(.wb-node-task,.wb-node-phase,.wb-canvas-tools button){font-size:12px}
 .atil-shell .runtime-graph-nav{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;gap:8px}
 .atil-shell .runtime-graph-nav strong{font-size:12px;font-weight:550;overflow-wrap:anywhere}
 .atil-shell .runtime-graph-nav button{flex:none}
@@ -37,6 +40,26 @@
 .atil-shell .runtime-pane .runtime-selected-state p:empty{display:none}
 .atil-shell .runtime-pane .event-review{margin:0 14px 10px}
 .atil-shell .runtime-pane .runtime-tree-pane,.atil-shell .runtime-detail{padding:14px;overflow-wrap:anywhere;font-size:13px}
+.atil-shell .runtime-required-tasks,.atil-shell .runtime-tree-origin{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.atil-shell .runtime-required-tasks span,.atil-shell .runtime-tree-origin span{color:var(--muted)}
+.atil-shell .runtime-tree-origin{margin-bottom:6px}
+.atil-shell .runtime-pane .bw-runtime-scope{padding:5px 0;gap:6px 10px;flex-wrap:wrap;font-size:12px}
+.atil-shell .runtime-pane .bw-runtime-scope select{min-width:8em;width:auto;max-width:100%;flex:1}
+.atil-shell .runtime-pane .runtime-tree-pane:has(.runtime-tree-steps) .bw-canvas{min-height:218px;height:clamp(246px,39dvh,430px)}
+.atil-shell .runtime-tree-steps{display:grid;gap:1px;margin-top:6px}
+.atil-shell .runtime-tree-steps button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:6px 10px;background:transparent;border:none;font-size:13px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.atil-shell .runtime-tree-steps button>span:last-child{flex:none;font-size:12px;color:var(--muted)}
+.atil-shell .runtime-tree-steps button[aria-current=step]{background:var(--tint);font-weight:600;color:var(--accent)}
+.atil-shell .runtime-tree-steps button:hover,.atil-shell .runtime-tree-steps button[aria-pressed=true]{background:var(--hover);color:var(--text)}
+.atil-shell .runtime-pane .bw-runtime-tree .bw-node-title{font-size:15px;font-weight:600}
+.atil-shell .runtime-pane .bw-runtime-tree .bw-node-detail{font-size:14px}
+.atil-shell .runtime-stage.is-below:not(.is-focused) .runtime-tree-pane{padding-block:6px}
+.atil-shell .runtime-stage.is-below:not(.is-focused) .runtime-tree-pane .bw-runtime-tree{min-height:0}
+.atil-shell .runtime-stage.is-below:not(.is-focused) .runtime-tree-pane .bw-canvas{min-height:185px;height:clamp(195px,27dvh,300px)}
+.atil-shell .runtime-stage .runtime-live-node{margin-top:6px;font-size:13px;overflow-wrap:anywhere}
+.atil-shell .runtime-stage button.runtime-tree-link{background:var(--tint);color:var(--accent);font-size:13px;font-weight:600}
+.atil-shell .runtime-selected-state .runtime-tree-link{margin-left:6px}
+.atil-shell .runtime-stage button.runtime-tree-link:hover{background:var(--hover);color:var(--text)}
 .atil-shell .runtime-detail pre{white-space:pre-wrap;font:12px/1.65 var(--mono,monospace)}
 .atil-shell .runtime-stage .runtime-launch-row{grid-template-columns:minmax(0,1fr);padding-bottom:8px;border-bottom:1px solid var(--line);gap:6px}
 .atil-shell .runtime-stage .runtime-launch-row>.deployment-plan{box-shadow:none;border:0;border-radius:0;background:none}

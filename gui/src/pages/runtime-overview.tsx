@@ -2,14 +2,28 @@ import {useState} from 'react'
 import DisclosureCard from '../components/DisclosureCard'
 import {useLocale} from '../locale'
 import {active,flowNeedsReview} from './runtime-activity'
-import {elapsedText,feedbackFields,groupedEvents,metricText,runtimeStatusNames,valueAt} from './runtime-model'
+import {elapsedText,feedbackFields,groupedEvents,metricText,runningTreeNodes,runtimeStatusNames,treePathLabel,valueAt} from './runtime-model'
 import type {Json} from './shared'
 
 const phaseName=(phase:string)=>phase==='entry'?'进入时':phase==='exit'?'离开时':'状态期间'
 const eventName=(event:string)=>event==='completed'?'任务完成':event==='failed'?'任务失败':event==='started'?'开始运行':event
-export function FlowOverview({run,machine,taskLabels,preparing=false,stopping=false,failedPreparation=false,preparationCancelled=false,job,deployment,now,historical=false,onInspect,onOpenState,onLocate}:{
+function TreeProgress({task,feedback}:{task:Json|null;feedback:unknown}){
+ const {t}=useLocale()
+ const nodes=task?runningTreeNodes(task):[]
+ if(!task||!nodes.length){
+  if(feedbackFields(feedback).length)return <Feedback feedback={feedback}/>
+  return <p className="runtime-muted">{t(task&&!active(task.state)?runtimeStatusNames[task.state]||task.state:'正在等待行为树节点反馈')}</p>
+ }
+ return <>{nodes.map(({path,operation})=><div className="runtime-live-node" key={operation?.operation_id||path}>
+  <span>{t('节点')} · <strong>{treePathLabel(task,path)}</strong></span>
+  {operation&&<Feedback feedback={operation.feedback??(nodes.length===1?feedback:undefined)}/>}
+ </div>)}</>
+}
+
+export function FlowOverview({run,machine,taskLabels,treeTask,onShowTree,preparing=false,stopping=false,failedPreparation=false,preparationCancelled=false,job,deployment,now,historical=false,onInspect,onOpenState,onLocate}:{
  run:Json|null;machine?:Json|null;taskLabels:Record<string,string>;preparing?:boolean;stopping?:boolean;failedPreparation?:boolean
  preparationCancelled?:boolean;job?:Json|null;deployment?:Json|null;now:number;historical?:boolean
+ treeTask:Json|null;onShowTree:(behavior:Json)=>void
  onInspect:(behavior:Json)=>void;onOpenState:(stateId:string)=>void;onLocate:(stateId:string)=>void
 }){
  const {t}=useLocale()
@@ -81,9 +95,12 @@ export function FlowOverview({run,machine,taskLabels,preparing=false,stopping=fa
        <small>{stateLabel(behavior.state_id)} · {t(phaseName(behavior.phase))}</small>
        <strong>{taskLabels[behavior.reference]||behavior.reference}</strong>
       </div><span>{t(runtimeStatusNames[behavior.status]||behavior.status)} · {elapsedText(behavior.started_at,behavior.finished_at||(['UNKNOWN'].includes(behavior.status)?behavior.updated_at:undefined),now,t('未记录时间'))}</span></div>
-      <Feedback feedback={behavior.feedback}/>
+      {!historical&&behavior.task_run_id&&active(behavior.status)?
+       <TreeProgress feedback={behavior.feedback} task={treeTask?.task_run_id===behavior.task_run_id?treeTask:null}/>:<Feedback feedback={behavior.feedback}/>}
       {behavior.error&&<p className="runtime-error">{typeof behavior.error==='string'?behavior.error:behavior.error.reason||JSON.stringify(behavior.error)}</p>}
       <div className="buttons">
+       {!historical&&behavior.task_run_id&&active(behavior.status)&&!behavior.finished_at&&
+        <button className="runtime-tree-link" onClick={()=>onShowTree(behavior)}>{t('行为树视图')}</button>}
        <button onClick={()=>onInspect(behavior)}>{t('查看任务详情')}</button>
        <button onClick={()=>onOpenState(behavior.state_id)}>{t('在编排中打开')}</button>
       </div>
