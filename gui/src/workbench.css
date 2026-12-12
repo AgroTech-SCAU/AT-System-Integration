@@ -1,0 +1,56 @@
+/* The supplied workbench uses upright interface type and a separate Maple wordmark */
+@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Regular"),url("/ui/fonts/Regular.woff2") format("woff2");font-weight:100 449;font-display:swap}
+@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Medium"),url("/ui/fonts/Medium.woff2") format("woff2");font-weight:450 599;font-display:swap}
+@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Bold"),url("/ui/fonts/Bold.woff2") format("woff2");font-weight:600 900;font-display:swap}
+@font-face{font-family:StudioMaple;src:url("/ui/fonts/Maple.woff2") format("woff2");font-style:italic;font-weight:600;font-display:swap}
+:root,:root[data-theme=light]{
+ --bg:#faf7f3;--canvas:#f5efed;--rose:#e8a9c251;--amber:#eec39054;
+ --side:#f8f5f0;--card:#fffdf9;--surface:#fffcf9fa;--subtle:#f2ede7;--wash:#fffdf97d;
+ --line:#64474322;--panel-edge:#60434c1a;--control-border:#66515138;--hover:#67445310;
+ --text:#292b31;--muted:#605755;--dim:#766967;
+ --accent:#92465f;--strong:#965a70;--strong-hover:#81455e;--accent-ink:#fff;--tint:#a24b7115;
+ --focus-ring:#b05c80;--green:#237352;--red:#af332f;
+ --shadow:0 1px 2px #4c303108,0 4px 12px #35233108;
+ --float-shadow:0 2px 4px #4122210b,0 13px 42px #21172024;
+ --selection:#ffffffa3;--input:#fffcfb61;
+}
+:root[data-theme=dark]{
+ --bg:#1c1b1f;--canvas:#211f22;--rose:#77405d59;--amber:#73553644;
+ --side:#232125;--card:#292729;--surface:#302e30fc;--subtle:#343235;--wash:#39333770;
+ --line:#fff4ef20;--panel-edge:#fff3e919;--control-border:#f7e7df38;--hover:#ffffff12;
+ --text:#f1edec;--muted:#c9bfc1;--dim:#b4aaaf;
+ --accent:#efbdcd;--strong:#deaaba;--strong-hover:#f0c2d1;--accent-ink:#252128;--tint:#edadca1c;
+ --focus-ring:#e7a9bf;--green:#86d8b4;--red:#ff9b8b;
+ --shadow:0 2px 6px #0c0a0e16;--float-shadow:0 12px 40px #0007;
+ --selection:#ffdeea18;--input:#ffffff09;
+}
+:root{
+ --mono:"SFMono-Regular",Consolas,"Liberation Mono",StudioHan,monospace;
+ --studio-body:14px;--studio-small:12px;--studio-heading:17px;
+ --ui:Inter,"Segoe UI",Arial,StudioHan,"PingFang SC","Microsoft YaHei",sans-serif;
+ font-family:var(--ui);
+}
+.app.atil-shell{
+ background:radial-gradient(ellipse 65% 74% at 18% 18%,var(--rose),color-mix(in srgb,var(--rose) 72%,transparent) 31%,transparent),
+  radial-gradient(ellipse 72% 86% at 88% 77%,var(--amber),color-mix(in srgb,var(--amber) 67%,transparent) 33%,transparent),
+  linear-gradient(140deg,var(--bg),var(--canvas) 52%,var(--bg));
+}
+.app.atil-shell.compact{--studio-body:13px;--studio-heading:16px}
+.app.atil-shell :is(.shell,.content-wrap,.content,.page,.studio-workspace){background:transparent}
+.app.atil-shell .shell{flex-direction:row}
+.atil-shell :is(button,input,textarea,select,.file-button){font-family:inherit}
+.atil-shell :is(code,pre,kbd,.ros-json-editor){font-family:var(--mono)}
+.atil-shell :is(button,input,select,textarea){accent-color:var(--strong)}
+.atil-shell :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea){background-color:var(--input)}
+.atil-shell select option{background:var(--card);color:var(--text)}
+.atil-shell :is(button,.file-button).primary,.studio-dialog .primary{color:var(--accent-ink);background:var(--strong);border-color:transparent}
+.atil-shell :is(button,.file-button).primary:not(:disabled):hover,.studio-dialog .primary:not(:disabled):hover{background:var(--strong-hover);color:var(--accent-ink)}
+.atil-shell .top-status{display:none}
+.atil-shell .disclosure-card-count{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.atil-shell .project-sheet,.studio-dialog,[popover].studio-popover{background:var(--surface);box-shadow:var(--float-shadow);border:1px solid var(--panel-edge)}
+.atil-shell .project-sheet-backdrop,.studio-dialog::backdrop{background:#1e101a40;backdrop-filter:blur(5px)}
+.atil-shell :is(.page-heading,.settings-grid,.page>.panel){max-width:980px;margin-inline:auto}
+.atil-shell .settings-grid{grid-template-columns:1fr;gap:0;border-block:1px solid var(--line)}
+.atil-shell .settings-grid>.panel{box-shadow:none;border-radius:0;padding:20px 0;border:0;background:transparent}
+.atil-shell .settings-grid>.panel+.panel{border-top:1px solid var(--line)}
+.atil-shell .page-heading .eyebrow{display:none}
