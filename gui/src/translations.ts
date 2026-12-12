@@ -1,4 +1,11 @@
 export const english: Record<string, string> = {
+  "查看历史记录": "Viewing history",
+  "状态更新 {0}": "Updated {0}",
+  "尚无状态流程": "No state machines yet",
+  "尚无行为树": "No behavior trees yet",
+  "在编排中创建并保存后，返回这里检查配置并运行": "Create and save a workflow in the editor, then return to check and run it",
+  "打开编排": "Open editor",
+  "尚无流程运行记录": "No saved flow runs",
   "自动检查 success 为 true": "Require success to be true",
   "无布尔 success，按通信结果判定": "No boolean success field, using communication status",
   "自动检查结果中的 success": "Automatically check success in the result",

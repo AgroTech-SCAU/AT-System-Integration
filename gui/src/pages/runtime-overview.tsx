@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react'
 import DisclosureCard from '../components/DisclosureCard'
 import {useLocale} from '../locale'
-import {active} from './runtime-activity'
+import {active,flowNeedsReview} from './runtime-activity'
 import {elapsedText,feedbackFields,groupedEvents,metricText,runtimeStatusNames,valueAt} from './runtime-model'
 import type {Json} from './shared'
 
@@ -12,15 +12,15 @@ export function FlowOverview({run,machine,taskLabels,preparing=false,stopping=fa
 }){
  const {t}=useLocale(),current=useRef<HTMLElement>(null)
  const states:Json[]=machine?.document?.states||[],state=states.find(item=>item.id===run?.active),view=machine?.layout?.runtime_view||{}
- const running=!!run&&active(run.status),review=run?.status==='UNKNOWN'
+ const running=!!run&&active(run.status),review=!!run&&flowNeedsReview(run)
  const phase=stopping||run?.status==='STOPPING'?'stop':preparing?'prepare':failedPreparation||preparationCancelled?'result':running?'execute':run?'result':'idle'
- const outcome=run?.status==='SUCCEEDED'?view.outcomes?.[run.active]:null
+ const outcome=run&&['SUCCEEDED','FAILED'].includes(run.status)?view.outcomes?.[run.active]:null
  const behaviors:Json[]=run?.behaviors||[],live=behaviors.filter(item=>active(item.status)||item.status==='UNKNOWN')
  const lastFeedback=[...behaviors].reverse().find(item=>feedbackFields(item.feedback).length)
  const stateLabel=(id:string)=>states.find(item=>item.id===id)?.label||id
  const stopped=['STOPPED','CANCELED'].includes(run?.status),failed=run?.status==='FAILED'
- const title=phase==='prepare'?t('正在准备工作流'):phase==='stop'?t('正在停止并确认设备状态'):preparationCancelled?t('准备已取消'):failedPreparation?t('工作流准备失败'):review?t('本次流程需要核对设备'):stopped?t('本次流程已停止'):failed?t('本次流程执行失败'):run?.status==='SUCCEEDED'?outcome?.title||t('本次流程已完成'):state?.label||machine?.name||t('尚未运行')
- const description=phase==='prepare'?t('检查定义、执行环境与所需模块'):phase==='stop'?t('等待活动任务停止确认，随后完成本次停止请求'):preparationCancelled?t('工作流尚未开始；子系统已停止'):failedPreparation?t('尚未进入工作流执行，请查看失败原因与模块日志'):review?t('执行结果或停止状态待确认，请核对设备后处理停止确认'):stopped?t('停止时状态：{0}；本次执行不会继续，可查看下方反馈与完整结果',{0:state?.label||run?.active||t('未记录状态')}):failed?t('失败时状态：{0}；请查看失败原因、任务反馈与运行时间线',{0:state?.label||run?.active||t('未记录状态')}):run?.status==='SUCCEEDED'?outcome?.description||t('本次执行已结束，可展开事件与任务详情'):view.states?.[state?.id]?.description||
+ const title=phase==='prepare'?t('正在准备工作流'):phase==='stop'?t('正在停止并确认设备状态'):preparationCancelled?t('准备已取消'):failedPreparation?t('工作流准备失败'):review?t('本次流程需要核对设备'):stopped?t('本次流程已停止'):failed?outcome?.title||t('本次流程执行失败'):run?.status==='SUCCEEDED'?outcome?.title||t('本次流程已完成'):state?.label||machine?.name||t('尚未运行')
+ const description=phase==='prepare'?t('检查定义、执行环境与所需模块'):phase==='stop'?t('等待活动任务停止确认，随后完成本次停止请求'):preparationCancelled?t('工作流尚未开始；子系统已停止'):failedPreparation?t('尚未进入工作流执行，请查看失败原因与模块日志'):review?t('执行结果或停止状态待确认，请核对设备后处理停止确认'):stopped?t('停止时状态：{0}；本次执行不会继续，可查看下方反馈与完整结果',{0:state?.label||run?.active||t('未记录状态')}):failed?outcome?.description||t('失败时状态：{0}；请查看失败原因、任务反馈与运行时间线',{0:state?.label||run?.active||t('未记录状态')}):run?.status==='SUCCEEDED'?outcome?.description||t('本次执行已结束，可展开事件与任务详情'):view.states?.[state?.id]?.description||
   (running?(live.length?t('以下任务正在执行，反馈来自执行器'):t('当前没有执行中的任务，正在等待事件或状态转换')):t('检查配置并开始运行后，在这里查看当前步骤与实际反馈'))
  const end=run?.finished_at||(running?undefined:run?.updated_at||'')
  return <>
@@ -36,9 +36,9 @@ export function FlowOverview({run,machine,taskLabels,preparing=false,stopping=fa
    {!preparing&&running&&<button className="runtime-locate" onClick={()=>current.current?.scrollIntoView({block:'center',behavior:'smooth'})}>{t('定位当前步骤')}</button>}
   </section>
   {(run?.attention||[]).map((item:Json)=><section className="runtime-attention" role="alert" key={item.instance_id||item.state_id}><strong>{t('行为失败待处理')}</strong><span>{stateLabel(item.state_id)}</span><p>{item.reason}</p><button onClick={()=>onOpenState(item.state_id)}>{t('定位失败状态')}</button></section>)}
-  {!preparing&&!failedPreparation&&!preparationCancelled&&<section ref={current} className="runtime-current-tasks" aria-label={t('当前任务')}><header><h3>{running?t('当前任务'):t('执行结果')}</h3>{live.length>0&&<span>{t('活动任务 {0}',{0:live.length})}</span>}</header>
+  {!preparing&&!failedPreparation&&!preparationCancelled&&run&&(running||live.length>0||lastFeedback)&&<section ref={current} className="runtime-current-tasks" aria-label={t('当前任务')}><header><h3>{running?t('当前任务'):t('执行结果')}</h3>{live.length>0&&<span>{t('活动任务 {0}',{0:live.length})}</span>}</header>
    {live.map(behavior=><article className="runtime-task-card" key={behavior.id}><div className="runtime-task-heading"><div><small>{stateLabel(behavior.state_id)} · {t(phaseName(behavior.phase))}</small><strong>{taskLabels[behavior.reference]||behavior.reference}</strong></div><span>{t(runtimeStatusNames[behavior.status]||behavior.status)}</span></div><div className="runtime-task-time">{t('任务耗时')} {elapsedText(behavior.started_at,behavior.finished_at||(['UNKNOWN'].includes(behavior.status)?behavior.updated_at:undefined),now,t('未记录时间'))}</div><Feedback feedback={behavior.feedback}/>{behavior.error&&<p className="runtime-error">{typeof behavior.error==='string'?behavior.error:behavior.error.reason||JSON.stringify(behavior.error)}</p>}<div className="buttons"><button onClick={()=>onInspect(behavior)}>{t('查看任务详情')}</button><button onClick={()=>onOpenState(behavior.state_id)}>{t('在编排中打开')}</button></div></article>)}
-   {!live.length&&<p className="runtime-muted">{running?t('当前没有执行中的任务，正在等待事件或状态转换'):run?t('执行已结束，完整结果保留在变量、事件与任务明细中'):t('工作流尚未开始')}</p>}
+   {!live.length&&<p className="runtime-muted">{running?t('当前没有执行中的任务，正在等待事件或状态转换'):t('执行已结束，完整结果保留在变量、事件与任务明细中')}</p>}
    {lastFeedback&&!live.some(item=>item.id===lastFeedback.id)&&<div className="runtime-last-feedback"><small>{t('最近任务反馈')} · {taskLabels[lastFeedback.reference]||lastFeedback.reference}</small><Feedback feedback={lastFeedback.feedback}/></div>}
   </section>}
  </>

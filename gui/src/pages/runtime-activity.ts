@@ -2,7 +2,7 @@ import type {Json} from './shared'
 
 export const active=(state?:string)=>['ACCEPTED','RUNNING','CANCELING','ENTERING','TRANSITIONING','STOPPING'].includes(state||'')
 const taskNeedsReview=(task:Json)=>task.state==='UNKNOWN'||task.stop_confirmed===false
-const flowNeedsReview=(flow:Json)=>flow.status==='UNKNOWN'||flow.stop_confirmed===false||
+export const flowNeedsReview=(flow:Json)=>flow.status==='UNKNOWN'||flow.stop_confirmed===false||
  (flow.behaviors||[]).some((behavior:Json)=>behavior.status==='UNKNOWN')||
  (flow.operations||[]).some((operation:Json)=>operation.stop_state==='UNCONFIRMED')
 

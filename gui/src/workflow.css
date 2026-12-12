@@ -112,3 +112,8 @@
 .hsm-workbench .wb-node.is-path:not(.is-selected)>.wb-node-body{stroke:var(--dim);stroke-dasharray:4 3;vector-effect:non-scaling-stroke}.hsm-workbench .wb-container-bg.is-path{fill:color-mix(in srgb,var(--dim) 4%,var(--side))}
 .hsm-workbench .wb-node.is-history.will-enter>.wb-node-body{stroke:var(--accent)}
 .hsm-workbench .wb-scope-current-tasks{position:absolute;top:12px;left:12px;max-width:min(400px,calc(100% - 24px));display:flex;flex-direction:column;gap:5px;padding:9px 12px;border:1px solid var(--green);border-left-width:4px;border-radius:6px;background:var(--card);color:var(--text);pointer-events:none;overflow-wrap:anywhere}.hsm-workbench .wb-scope-current-tasks strong{font-size:12px;font-weight:650}.hsm-workbench .wb-scope-current-tasks span{font-size:11px;line-height:1.6}
+
+.runtime-observed{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.runtime-console-v2 .runtime-empty{display:grid;justify-items:start;gap:12px;padding:clamp(16px,5vw,56px);min-height:0}
+.runtime-console-v2 .runtime-empty h2{margin:0;font-size:18px;font-weight:550}
+.runtime-console-v2 .runtime-empty p{margin:0;font-size:13px;color:var(--muted)}
