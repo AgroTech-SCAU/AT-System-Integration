@@ -38,3 +38,16 @@
 - [package.json](package.json) 定义前端依赖和开发、构建入口
 - [vite.config.ts](vite.config.ts) 配置开发代理与界面资源输出
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 记录 GUI 参考来源与授权
+
+## 离线界面回归
+
+在安装前端依赖后进入 `gui` 目录运行
+
+```bash
+npm run typecheck
+npm run test:desktop
+```
+
+测试在临时目录构建界面，使用无显示器模式的 Electron 和本地模拟响应检查首次接入、基础类型选择、完成判定、运行与取消、停止待确认、历史记录以及图像附件，不启动 ROS 节点或连接设备
+
+设置 `AGRO_TEST_SHOTS` 为可写目录即可保留关键页面截图
