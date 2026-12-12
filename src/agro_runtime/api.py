@@ -72,7 +72,7 @@ class GuiFiles(StaticFiles):
         response.headers['Cache-Control'] = 'no-store' if path == 'index.html' or not Path(path).suffix else 'no-cache'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Content-Security-Policy'] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
             "object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
         return response
 
@@ -840,6 +840,14 @@ def create_app(runtime, *, session_secret, session_identity='local_session', tas
         if not robot_systems.selected_id() or result.get('robot_system_id')!=robot_systems.selected_id():
             fail('$.run','ownership','运行记录不属于当前机器人')
         return {**result,'operations':ros_operations.operations(run_id)}
+
+    @api.get('/studio/flow-runs/{run_id}/artifacts')
+    @api.get('/studio/flow-runs/{run_id}/artifacts/{item_id}')
+    async def studio_flow_artifacts(run_id: str, item_id: str | None = None):
+        from .flow_artifacts import flow_artifacts
+        run = await studio_flow_run(run_id)
+        root = profiles.path(run['robot_system_id'])
+        return await asyncio.to_thread(flow_artifacts, root, run, run['operations'], item_id)
 
     @api.get('/studio/task-runs')
     async def studio_task_runs():

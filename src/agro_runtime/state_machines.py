@@ -21,8 +21,11 @@ ACTIVE = {'ACCEPTED', 'RUNNING', 'CANCELING'}
 def runtime_view(value, states):
     """Validate project-owned captions and scalar field formatting for runtime display."""
     from .configuration import encoded
-    if not isinstance(value,dict) or set(value)-{'badges','metrics','states','outcomes'}:
+    if not isinstance(value,dict) or set(value)-{'badges','metrics','states','outcomes','artifacts'}:
         fail('$.layout.runtime_view','invalid_runtime_view','运行视图需要指标、标记及状态说明对象')
+    if 'artifacts' in value:
+        from .flow_artifacts import validate_artifacts
+        validate_artifacts(value['artifacts'])
     if len(encoded(value).encode())>65536:
         fail('$.layout.runtime_view','invalid_runtime_view','运行视图声明不能超过 64 KiB')
     for group in ('badges','metrics'):
