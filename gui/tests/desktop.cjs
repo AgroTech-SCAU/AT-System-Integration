@@ -214,6 +214,8 @@ async function test(){
   await sectionClosed()
   win.setContentSize(1300,900)
   await until('innerWidth===1300')
+  // innerWidth can change before the resize event that dismisses the menu
+  await js('new Promise(resolve=>requestAnimationFrame(resolve))')
   await openSection()
   await pointerClick('.bar-robot')
   await sectionClosed()
