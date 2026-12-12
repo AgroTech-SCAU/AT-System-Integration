@@ -10,7 +10,7 @@ import {Icon} from '../components/Icon'
 import type {PageProps} from './shared'
 import type {Workspace} from '../types'
 import './task-workspace.css'
-import {takeStudioLocation,type StudioLocation} from '../studio-links'
+import {peekStudioLocation,takeStudioLocation,type StudioLocation} from '../studio-links'
 
 type Surface='hsm'|'tree'|'ros'
 type TaskRequest={kind:'ros'|'tree';reference?:string;stateId:string;stateLabel:string;phase:'entry'|'do'|'exit';machineId?:string}
@@ -26,14 +26,14 @@ function TaskWorkspaceContent(props:Props){
   const [context,setContext]=useState<TaskRequest|null>(restored.context||null)
   const [requestKey,setRequestKey]=useState(restored.requestKey||0)
   const [browseKey,setBrowseKey]=useState(0)
-  const [studioLocation,setStudioLocation]=useState<StudioLocation|null>(null)
+  const [studioLocation,setStudioLocation]=useState<StudioLocation|null>(()=>peekStudioLocation(props.robotId,'editor'))
   const region=useRef<HTMLDivElement>(null)
   useEffect(()=>{sessionStorage.setItem(storageKey,JSON.stringify({tab,context,requestKey}))},[storageKey,tab,context,requestKey])
   useEffect(()=>{
     const accept=(location:StudioLocation|null)=>{
       if(!location||location.page!=='editor'||location.robotId&&location.robotId!==props.robotId)return
       setStudioLocation(location)
-      if(location.taskId||['provider','communication','message','ports'].includes(location.section||'')){setContext(previous=>previous?.kind==='ros'&&previous.stateId&&(!previous.reference||!location.taskId||previous.reference.replace(/^ros:/,'')===location.taskId)?{...previous,reference:location.taskId||previous.reference}:{kind:'ros',reference:location.taskId,stateId:'',stateLabel:'',phase:'do'});setRequestKey(key=>key+1);setTab('ros')}
+      if(location.taskId||location.draftId||['interfaces','provider','communication','message','ports'].includes(location.section||'')){setContext(previous=>location.stateId?{kind:'ros',machineId:location.machineId,stateId:location.stateId,stateLabel:location.stateLabel||location.stateId,phase:location.phase||'do',reference:location.taskId}:previous?.kind==='ros'&&previous.stateId&&(!previous.reference||!location.taskId||previous.reference.replace(/^ros:/,'')===location.taskId)?{...previous,reference:location.taskId||previous.reference}:{kind:'ros',reference:location.taskId,stateId:'',stateLabel:'',phase:'do'});setRequestKey(key=>key+1);setTab('ros')}
       else if(location.treeId){setContext(null);setTab('tree')}
       else if(location.machineId){setContext(null);setTab('hsm')}
     }
@@ -42,14 +42,16 @@ function TaskWorkspaceContent(props:Props){
     window.addEventListener('agro:studio:located',locate)
     return()=>window.removeEventListener('agro:studio:located',locate)
   },[props.robotId])
+  const navigation=useRef(0)
   async function select(next:Surface){
+    const epoch=++navigation.current
     if(tab===next){if(next==='tree'){setContext(null);setBrowseKey(key=>key+1)}return}
-    if(!await requestNavigation('agro:studio:leave-task'))return
-    setTab(next);setContext(null)
+    if(!await requestNavigation('agro:studio:leave-task')||epoch!==navigation.current)return
+    setStudioLocation(null);setTab(next);setContext(null)
     if(next==='tree')setBrowseKey(key=>key+1)
     if(next==='hsm')window.dispatchEvent(new Event('agro:hsm:refresh'))
   }
-  async function openTask(request:TaskRequest){if(!await requestNavigation('agro:studio:leave-task'))return;setContext(request);setRequestKey(key=>key+1);setTab(request.kind)}
+  async function openTask(request:TaskRequest){const epoch=++navigation.current;if(!await requestNavigation('agro:studio:leave-task')||epoch!==navigation.current)return;setStudioLocation(null);setContext(request);setRequestKey(key=>key+1);setTab(request.kind)}
   function bind(reference:string){
     if(!context)return
     window.dispatchEvent(new CustomEvent('agro:studio:bind',{detail:{stateId:context.stateId,phase:context.phase,reference,machineId:context.machineId}}))
@@ -57,7 +59,8 @@ function TaskWorkspaceContent(props:Props){
     window.dispatchEvent(new Event('agro:hsm:refresh'))
   }
   async function back(){
-    if(!await requestNavigation('agro:studio:leave-task'))return
+    const epoch=++navigation.current
+    if(!await requestNavigation('agro:studio:leave-task')||epoch!==navigation.current)return
     setTab('hsm');setContext(null)
   }
   const contextLabel=context?`${context.stateLabel} / ${t(phases[context.phase])}`:undefined
@@ -73,7 +76,7 @@ function TaskWorkspaceContent(props:Props){
     {context?.stateId&&<div className="studio-binding-context"><div className="studio-route"><button onClick={back} title={t("返回状态编排")}><Icon name="arrow-left"/>{t("状态编排")}</button><Icon name="chevron-right"/><span title={context.stateLabel}>{context.stateLabel}</span><Icon name="chevron-right"/><strong>{t(phases[context.phase])}</strong></div><span className="studio-binding-hint">{t("为当前状态阶段选择或创建任务")}</span></div>}
     <div className="studio-surfaces">
     <WorkspaceSurface active={tab==='hsm'}><StateMachineEditor {...props} studioLocation={studioLocation?.machineId?studioLocation:undefined} onOpenRos={()=>select('ros')} onOpenTask={openTask}/></WorkspaceSurface>
-    <WorkspaceSurface active={tab==='ros'}><RosTaskLibrary {...props} requestedSection={studioLocation?.section} requestedField={studioLocation?.field} onCancelOpen={()=>{setTab('hsm');setContext(null)}} requestedTask={context?.kind==='ros'?context.reference:undefined} requestKey={context?.kind==='ros'?requestKey:undefined} contextLabel={context?.kind==='ros'&&context.stateId?contextLabel:undefined} onBound={context?.kind==='ros'&&context.stateId?bind:undefined} onBack={context?.kind==='ros'&&context.stateId?back:undefined}/></WorkspaceSurface>
+    <WorkspaceSurface active={tab==='ros'}><RosTaskLibrary {...props} entry="editor" owner={context?.kind==='ros'?context:undefined} returnLocation={studioLocation} requestedSection={studioLocation?.section} requestedField={studioLocation?.field} onCancelOpen={()=>{setTab('hsm');setContext(null)}} requestedTask={context?.kind==='ros'?context.reference:undefined} requestKey={context?.kind==='ros'?requestKey:undefined} contextLabel={context?.kind==='ros'&&context.stateId?contextLabel:undefined} onBound={context?.kind==='ros'&&context.stateId?bind:undefined} onBack={context?.kind==='ros'&&context.stateId?back:undefined}/></WorkspaceSurface>
     <WorkspaceSurface active={tab==='tree'}><TaskEditor {...props} studioLocation={studioLocation?.treeId?studioLocation:undefined} browseKey={browseKey} requestedDefinition={context?.kind==='tree'?context.reference:undefined} requestKey={context?.kind==='tree'?requestKey:undefined} owner={context?.kind==='tree'?{machine_id:context.machineId,state_id:context.stateId,phase:context.phase}:undefined} contextLabel={context?.kind==='tree'?contextLabel:undefined} onRememberReference={reference=>setContext(previous=>previous?.kind==='tree'?{...previous,reference}:previous)} onBound={context?.kind==='tree'?bind:undefined} onBack={context?.kind==='tree'?back:undefined}/></WorkspaceSurface>
     </div>
   </div>

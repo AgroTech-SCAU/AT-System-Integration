@@ -6,10 +6,10 @@ import {useLocale} from '../locale'
 import type {RosTask} from './RosTaskLibrary'
 import SchemaMessageForm,{fallbackFields,schemaFieldAt,type MessageSchema} from './SchemaMessageForm'
 
-type Props={task:RosTask;schema:MessageSchema|null;update:(changes:Partial<RosTask>)=>void}
+type Props={disclosure:(key:string)=>{open:boolean;onOpenChange:(open:boolean)=>void};task:RosTask;schema:MessageSchema|null;update:(changes:Partial<RosTask>)=>void}
 const comparisons={equals:'结果字段等于',not_equals:'结果字段不等于',greater:'结果字段大于',less:'结果字段小于'}
 
-export default function TaskResults({task,schema,update}:Props){
+export default function TaskResults({task,schema,update,disclosure}:Props){
  const {t}=useLocale()
  if(task.kind!=='action'&&task.kind!=='service')return null
  const fields=schema?.output_field_schemas||(schema?.output_fields?fallbackFields(schema.output_fields):null)
@@ -34,7 +34,7 @@ export default function TaskResults({task,schema,update}:Props){
  const summary=mode==='auto'?automatic:mode==='any'?t('仅检查通信成功'):[path,options.find(item=>item.value===mode)?.label,value].join(' ')
  const warning=<span className="ros-invalid">{t('配置待核对')}</span>
  return <>
-  <DisclosureCard title={t('完成判定')} summary={summary} status={invalidPath?warning:undefined}>
+  <DisclosureCard {...disclosure('completion')} title={t('完成判定')} summary={summary} status={invalidPath?warning:undefined}>
    <Field label={t('成功条件')}><StudioSelect label={t('成功条件')} value={mode} options={options}
     onChange={operator=>update({success_condition:operator==='auto'?{}:operator==='any'?{operator}:{...condition,operator}})}/></Field>
    {custom&&<div className="ros-form-grid">
@@ -53,7 +53,7 @@ export default function TaskResults({task,schema,update}:Props){
    <p className="ros-field-hint">{t(mode==='auto'?'自动判定会检查顶层布尔字段 success，返回 false 时任务失败':mode==='any'?'即使响应中 success 为 false，也会按通信成功处理':'仅在返回结果满足上述条件时完成')}</p>
    <p className="ros-field-hint">{t(task.kind==='action'?'还需 Action 返回成功状态，请单独配置停止确认':'收到响应不代表设备动作完成，需要跟踪运动时请使用 Action')}</p>
   </DisclosureCard>
-  <DisclosureCard title={t('设备停止确认')} summary={[stopField,task.stop_recovery_service].filter(Boolean).join(' · ')||t('未配置停止确认字段或服务')} status={stopInvalid||errorInvalid?warning:undefined}>
+  <DisclosureCard {...disclosure('stop')} title={t('设备停止确认')} summary={[stopField,task.stop_recovery_service].filter(Boolean).join(' · ')||t('未配置停止确认字段或服务')} status={stopInvalid||errorInvalid?warning:undefined}>
    <p className="ros-field-hint">{t(task.kind==='action'?'收到取消请求不代表设备已停，请只选择能确认设备停止的布尔字段':'服务超时后，需独立确认设备已停')}</p>
    {task.kind==='action'&&<div className="ros-form-grid">
     <Field label={t('停止确认结果字段')}>

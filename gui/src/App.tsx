@@ -1,6 +1,6 @@
 import {DialogHost, requestNavigation, reportError} from './components/StudioDialogs'
 import {AnimatePresence, LayoutGroup, motion} from 'motion/react'
-import {springs, fade, PresenceLayer} from './motion'
+import {springs, fade, PresenceLayer, isComposingKey} from './motion'
 import {LocaleProvider, translator} from './locale'
 import { useEffect, useRef, useState, useId, useMemo, type FormEvent } from 'react'
 import { ApiClient, ApiError } from './api'
@@ -176,9 +176,11 @@ export default function App() {
     history.pushState(null, '', '/ui/overview')
     setWorkspace('overview')
   }
+  const navigationEpoch=useRef(0)
   async function navigate(next: Workspace) {
     if(next===workspace)return
-    if(!await requestNavigation())return
+    const epoch=++navigationEpoch.current
+    if(!await requestNavigation()||epoch!==navigationEpoch.current)return
     history.pushState(null, '', `/ui/${next}`)
     setWorkspace(next)
   }
@@ -204,9 +206,15 @@ export default function App() {
       const {respond,...target}=(event as CustomEvent<StudioLocation&{respond?:(accepted:boolean)=>void}>).detail
       if(!selectedRobot||target.robotId&&target.robotId!==selectedRobot.id){respond?.(false);return}
       try{
-        if(!await requestNavigation()){respond?.(false);return}
+        const epoch=++navigationEpoch.current
+        if(!await requestNavigation()||epoch!==navigationEpoch.current){respond?.(false);return}
         const location={...target,robotId:selectedRobot.id}
-        if(location.returnTo&&location.returnTo.page!==location.page)rememberStudioLocation(selectedRobot.id,{...location.returnTo,robotId:selectedRobot.id})
+        if(location.returnTo&&location.returnTo.page!==location.page){
+          const returnKey=location.returnTo.returnKey||crypto.randomUUID()
+          location.returnTo={...location.returnTo,robotId:selectedRobot.id,returnKey}
+          // Keep the existing back path for browser navigation and bind the explicit return to the same draft
+          rememberStudioLocation(selectedRobot.id,location.returnTo)
+        }
         rememberStudioLocation(selectedRobot.id,location)
         if(target.page!==workspace){history.pushState(null,'',`/ui/${target.page}`);setWorkspace(target.page)}
         else window.dispatchEvent(new CustomEvent('agro:studio:located',{detail:location}))
@@ -214,7 +222,7 @@ export default function App() {
       }catch(cause){reportError(cause);respond?.(false)}
     }
     window.addEventListener('agro:studio:locate',locate)
-    return()=>window.removeEventListener('agro:studio:locate',locate)
+    return()=>{navigationEpoch.current++;window.removeEventListener('agro:studio:locate',locate)}
   },[selectedRobot?.id,workspace])
   function openRobotManager(section:'create'|'manage'|'import'='manage'){setProjectSection(section);setProjectPicker(true)}
   useEffect(()=>{
@@ -228,7 +236,7 @@ export default function App() {
     const previous=document.activeElement as HTMLElement|null
     const frame=requestAnimationFrame(()=>projectSheet.current?.querySelector<HTMLElement>('[data-initial-focus]')?.focus())
     const key=(event:KeyboardEvent)=>{
-      if(event.defaultPrevented)return
+      if(event.defaultPrevented||isComposingKey(event))return
       if(event.key==='Escape'){event.preventDefault();if(!projectBusy.current)setProjectPicker(false)}
       if(event.key==='Tab'){
         const elements=Array.from(projectSheet.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')||[]).filter(element=>element.tabIndex>=0&&element.getClientRects().length)

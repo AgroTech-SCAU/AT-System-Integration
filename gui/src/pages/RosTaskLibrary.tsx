@@ -2,7 +2,8 @@ import DataContractEditor from './DataContractEditor'
 import DisclosureCard from '../components/DisclosureCard'
 import TaskResults from './TaskResults'
 import TaskProvider from './TaskProvider'
-import {locateStudio,takeStudioLocation,type StudioLocation} from '../studio-links'
+import {focusWhenVisible,restoreTaskAnchor,taskAnchor,taskField,type TaskPanel,type TaskViewAnchor} from './task-view'
+import {locateStudio,peekStudioLocation,takeStudioLocation,taskReturnKey,type StudioLocation} from '../studio-links'
 import {readTaskSeed,clearTaskSeed} from './task-seed'
 import {fieldContract,schemaPaths} from '../data-contracts'
 import type {FieldNote} from './FieldNoteEditor'
@@ -38,7 +39,11 @@ export type RosTask={
  qos_reliability?:'reliable'|'best_effort';inputs?:Record<string,Contract>;outputs?:Record<string,Contract>
  input_bindings?:Record<string,string>;output_bindings?:Record<string,string>;resources?:{name:string;access:'exclusive'|'shared'}[]
 }
-type Props=PageProps&{robotId?:string;onNavigate?:(page:Workspace)=>void;requestedTask?:string;requestKey?:number;contextLabel?:string;onBound?:(reference:string)=>void;onBack?:()=>void;onCancelOpen?:()=>void;requestedSection?:string;requestedField?:string}
+type Props=PageProps&{
+ entry?:'system'|'editor'
+ owner?:Pick<StudioLocation,'machineId'|'stateId'|'stateLabel'|'phase'>
+ returnLocation?:StudioLocation|null
+ robotId?:string;onNavigate?:(page:Workspace)=>void;requestedTask?:string;requestKey?:number;contextLabel?:string;onBound?:(reference:string)=>void;onBack?:()=>void;onCancelOpen?:()=>void;requestedSection?:string;requestedField?:string}
 const kinds:RosTask['kind'][]=['action','service','publish_once','publish_periodic','subscribe_wait','compute']
 const names:Record<RosTask['kind'],string>={compute:'数据处理',action:'执行 Action 目标',service:'调用 Service 服务',publish_once:'发布一次话题消息',publish_periodic:'持续发布话题消息',subscribe_wait:'等待话题消息'}
 const fresh=(translate=(value:string)=>value):RosTask=>({icon:'generic',icon_mode:'workspace',name:translate('未命名任务'),kind:'action',interface:'',ros_type:'',payload:{},condition:{operator:'any'},rate_hz:5,timeout_s:15,inputs:{},outputs:{},input_bindings:{},output_bindings:{},resources:[]})
@@ -65,11 +70,11 @@ function Ports({title,rows,onChange,input,validFields,extraFields=[],open,onOpen
  <button aria-label={t("移除{0} {1}", {0: title, 1: index+1})} title={t("移除字段")} onClick={()=>onChange(rows.filter(item=>item.key!==row.key))}><Icon name="x"/></button></div>)}</div>}</DisclosureCard>
 }
 
-export default function RosTaskLibrary({client,requestedTask,requestKey,contextLabel,onBound,onBack,onCancelOpen,robotId,onNavigate,requestedSection,requestedField}:Props){
+export default function RosTaskLibrary({client,entry='system',owner,returnLocation,requestedTask,requestKey,contextLabel,onBound,onBack,onCancelOpen,robotId,onNavigate,requestedSection,requestedField}:Props){
  const {t}=useLocale()
 
  const panelId=useId()
- const [panel,setPanel]=useState<'editor'|'browser'|'inspector'>('editor')
+ const [panel,setPanel]=useState<TaskPanel>('editor')
  const [width,setWidth]=useState(0)
  const [moduleSummary,setModuleSummary]=useState('')
  const compact=width>0&&width<920, narrow=width>0&&width<670
@@ -120,12 +125,20 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
  const [draftReady,setDraftReady]=useState(false)
  const [pendingSeed,setPendingSeed]=useState<ReturnType<typeof readTaskSeed>>(null)
  const seededRequest=useRef<number|undefined>(undefined)
- const draftKey='atil.task.config-return.'+(robotId||'current')
+ const draftId=useRef(crypto.randomUUID())
+ const [origin]=useState(()=>entry==='editor'?returnLocation:peekStudioLocation(robotId,'system'))
+ const draftKey=origin?.page===entry&&origin.robotId===robotId?taskReturnKey(origin):null
+ const [restoring,setRestoring]=useState<TaskViewAnchor|null>(null)
+ const [loaded,setLoaded]=useState(false)
+ const [expanded,setExpanded]=useState<Record<string,boolean>>({})
+ const disclosure=(key:string)=>({open:!!expanded[key],onOpenChange:(open:boolean)=>setExpanded(old=>({...old,[key]:open}))})
+ const cancelFocus=useRef<()=>void>(()=>{})
+ useEffect(()=>()=>cancelFocus.current(),[])
  const selectedWorkspaceIds=current.workspace_ids??defaultIds
  const workspaceKey=JSON.stringify([selectedWorkspaceIds,current.ros_type])
  const load=async()=>{const [result,usage,available]=await Promise.all([client.request<{tasks:RosTask[]}>('/ros/tasks'),client.request<{uses:typeof uses}>('/ros/task-uses'),client.request<{resources:typeof resources}>('/ros/resources')]);if(alive.current){setItems(result.tasks);setUses(usage.uses);setResources(available.resources);setCurrent(previous=>{const saved=result.tasks.find(item=>item.id===previous.id);return saved&&!endpointEdited.current?{...previous,interface:saved.interface}:previous})}return result.tasks}
  const loadTypes=async()=>{const result=await client.request<{workspaces:InterfaceWorkspace[];default_workspace_ids:string[]}>('/ros/interface-workspaces');if(alive.current){setWorkspaces(result.workspaces);setDefaultIds(result.default_workspace_ids)}}
- useEffect(()=>{alive.current=true;void load().catch(setError);void loadTypes().catch(setError);const refresh=()=>{void loadTypes().catch(setError)};const refreshTasks=()=>{void load().catch(setError)};window.addEventListener('agro:ros:refresh',refreshTasks);window.addEventListener('agro:interfaces:changed',refresh);return()=>{alive.current=false;generation.current++;window.removeEventListener('agro:ros:refresh',refreshTasks);window.removeEventListener('agro:interfaces:changed',refresh)}},[client])
+ useEffect(()=>{alive.current=true;void Promise.all([load(),loadTypes()]).then(()=>{if(alive.current)setLoaded(true)}).catch(setError);const refresh=()=>{void loadTypes().catch(setError)};const refreshTasks=()=>{void load().catch(setError)};window.addEventListener('agro:ros:refresh',refreshTasks);window.addEventListener('agro:interfaces:changed',refresh);return()=>{alive.current=false;generation.current++;window.removeEventListener('agro:ros:refresh',refreshTasks);window.removeEventListener('agro:interfaces:changed',refresh)}},[client])
  useEffect(()=>{
    setFoundationTypes([]);setInterfaceTypes([]);setOfflineEndpoints([]);setInterfaceIssues([]);setResolvedKey('')
    if(!selectedWorkspaceIds.length){setResolving(false);return}
@@ -135,14 +148,47 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
  },[client,workspaceKey,workspaces])
  function apply(item:RosTask){
   const configured=item.kind==='compute'||!!(item.ros_type&&item.interface)
+  cancelFocus.current();setExpanded({});setRestoring(null);draftId.current=crypto.randomUUID()
   lastFocused.current=null;setPanel('editor');setDetail('message')
   providerWorkspace.current=undefined;setSettingsOpen(!configured);setProviderOpen(false);setPortSections({inputs:false,outputs:false});setMessageOpen(configured);setConcurrencyOpen(false);generation.current++;workspaceChanged.current=false;endpointEdited.current=false;bindingSchema.current=item.schema_id;setPreviousInterface('');setSchemaEpoch(epoch=>epoch+1);setCurrent(structuredClone(item));setPayload(pretty(item.payload));setStopPayload(pretty(item.stop_payload));setConditionValue(item.condition?.value===undefined?'':typeof item.condition.value==='string'?item.condition.value:JSON.stringify(item.condition.value));setInputRows(portRows(item,'inputs'));setOutputRows(portRows(item,'outputs'));setDirty(false);setFields(null);setSchemaFields(null);setSchemaSource('');setNotice('');setError(null);setFormMode(true)}
+ useLayoutEffect(()=>{
+  const raw=draftKey?sessionStorage.getItem(draftKey):null
+  if(raw&&origin){
+   try{
+    const saved=JSON.parse(raw)
+    if(saved.current.id!==origin.taskId||saved.draftId!==origin.draftId)throw Error()
+    apply(saved.current)
+    if(saved.draftId)draftId.current=saved.draftId
+    setPayload(saved.payload);setStopPayload(saved.stopPayload);setConditionValue(saved.conditionValue)
+    setInputRows(saved.inputRows);setOutputRows(saved.outputRows);setDirty(saved.dirty)
+    endpointEdited.current=true
+    setQuery(saved.query);setPanel(saved.panel);setDetail(saved.detail);setFormMode(saved.formMode)
+    setSettingsOpen(saved.settingsOpen);setProviderOpen(saved.providerOpen);setExpanded(saved.expanded)
+    setMessageOpen(saved.messageOpen);setConcurrencyOpen(saved.concurrencyOpen);setPortSections(saved.portSections)
+    setPreviousInterface(saved.previousInterface);restoredDraft.current=true;setRestoring(saved.anchor)
+   }catch{setNotice(t('无法恢复原任务，请重新选择'))}
+  }
+  setDraftReady(true)
+ },[draftKey])
  useEffect(()=>{
-   const raw=sessionStorage.getItem(draftKey)
-   if(!raw){setDraftReady(true);return}
-   try{const saved=JSON.parse(raw);apply(saved.current);setPayload(saved.payload);setStopPayload(saved.stopPayload);setConditionValue(saved.conditionValue);setInputRows(saved.inputRows);setOutputRows(saved.outputRows);setDirty(saved.dirty);endpointEdited.current=!!saved.dirty;setDetail(saved.detail||'message');setPreviousInterface(saved.previousInterface||'');restoredDraft.current=true;sessionStorage.removeItem(draftKey)}catch{sessionStorage.removeItem(draftKey)}
-   setDraftReady(true)
- },[client,draftKey])
+  if(!restoring||!loaded||!draftKey||!root.current)return
+  const missing=current.id&&!items.some(item=>item.id===current.id)
+  const sourceMissing=selectedWorkspaceIds.some(id=>!workspaces.some(item=>item.id===id))
+  if(missing||sourceMissing){
+   if(missing)setCurrent(item=>({...item,id:undefined}))
+   setDirty(true);setSettingsOpen(true);setRestoring(null)
+   setNotice(t('原任务或工作区已不存在，已保留草稿，请重新选择'))
+   return
+  }
+  if(resolving||schemaLoading||selectedWorkspaceIds.length&&resolvedKey!==workspaceKey)return
+  return restoreTaskAnchor(root.current,restoring,()=>{
+   sessionStorage.removeItem(draftKey)
+   const key='atil.robot.return.'+robotId
+   const raw=sessionStorage.getItem(key)
+   if(raw?.startsWith('{')&&JSON.parse(raw).returnKey===origin?.returnKey)sessionStorage.removeItem(key)
+   setRestoring(null)
+  })
+ },[loaded,restoring,items,workspaces,resolving,schemaLoading,resolvedKey,workspaceKey])
  function collectTaskSeed(){
   if(root.current?.closest('[hidden],[inert]'))return
   const seed=readTaskSeed(robotId,root.current?.closest('.studio-workspace')?'editor':'system')
@@ -198,7 +244,7 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
  },[pendingSeed,client,robotId])
  async function choose(item:RosTask){if(item.id===current.id){setPanel('editor');return}if(!busy&&await discard()){apply(item);root.current?.querySelector('.ros-editor')?.scrollTo(0,0)}}
  async function reset(){if(!busy&&await discard()){apply(fresh(t));setDirty(true)}}
- useEffect(()=>{if(!draftReady||requestKey===undefined||seededRequest.current===requestKey||pendingSeed||readTaskSeed(robotId,root.current?.closest('.studio-workspace')?'editor':'system'))return;const sameTask=requestedTask?current.id===requestedTask.replace(/^ros:/,''):restoredDraft.current;restoredDraft.current=false;if(sameTask){revealTaskSection(requestedSection,requestedField);return}let stopped=false;void (async()=>{if(!await discard()){onCancelOpen?.();return}const all=await load();if(stopped)return;const found=requestedTask?all.find(item=>item.id===requestedTask.replace(/^ros:/,'')):undefined;if(requestedTask&&!found){setError(new ApiError('response',[{path:'$.task',code:'not_found',reason:t("绑定的任务已不存在，请重新选择")}]));return}apply(found||{...fresh(t),name:contextLabel?.slice(0,80)||fresh(t).name});revealTaskSection(requestedSection,requestedField)})().catch(setError);return()=>{stopped=true}},[draftReady,requestKey,client,pendingSeed?.raw])
+ useEffect(()=>{if(!draftReady||restoring||requestKey===undefined||seededRequest.current===requestKey||pendingSeed||readTaskSeed(robotId,root.current?.closest('.studio-workspace')?'editor':'system'))return;const sameTask=requestedTask?current.id===requestedTask.replace(/^ros:/,''):restoredDraft.current;restoredDraft.current=false;if(sameTask){if(!restoring)revealTaskSection(requestedSection,requestedField);return}let stopped=false;void (async()=>{if(!await discard()){onCancelOpen?.();return}const all=await load();if(stopped)return;const found=requestedTask?all.find(item=>item.id===requestedTask.replace(/^ros:/,'')):undefined;if(requestedTask&&!found){setError(new ApiError('response',[{path:'$.task',code:'not_found',reason:t("绑定的任务已不存在，请重新选择")}]));return}apply(found||{...fresh(t),name:contextLabel?.slice(0,80)||fresh(t).name});revealTaskSection(requestedSection,requestedField)})().catch(setError);return()=>{stopped=true}},[draftReady,requestKey,client,pendingSeed?.raw])
  useEffect(()=>{
  const visible=()=>Boolean(root.current&&!root.current.closest('[hidden],[inert]'))
  const leave=(event:Event)=>{if(leavingForConfig.current&&event.type==='agro:navigate')return;if(dirty&&(event.type==='agro:navigate'||visible()))deferNavigation(event,discard)}
@@ -281,11 +327,11 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
    if(field)(target?.matches('input,select,textarea,button')?target:target?.querySelector<HTMLElement>('input,select,textarea,button'))?.focus({preventScroll:true})
   }))
  }
- useEffect(()=>{if(requestedSection)revealTaskSection(requestedSection,requestedField)},[requestedSection,requestedField])
+ useEffect(()=>{if(requestedSection&&!restoring&&!draftKey)revealTaskSection(requestedSection,requestedField)},[requestedSection,requestedField])
  useEffect(()=>{
   if(!draftReady||root.current?.closest('.studio-workspace'))return
   let active=true
-  const consume=()=>{const location=takeStudioLocation(robotId,'system');if(!location)return;if(readTaskSeed(robotId,'system')){collectTaskSeed();return}void (async()=>{
+  const consume=()=>{const location=takeStudioLocation(robotId,'system');if(!location||location.returnKey&&draftKey&&location.returnKey===origin?.returnKey)return;if(readTaskSeed(robotId,'system')){collectTaskSeed();return}void (async()=>{
    if(location.taskId&&currentRef.current.id!==location.taskId.replace(/^ros:/,'')){
     if(!await discardRef.current()||!active)return
     const all=await load();if(!active)return
@@ -300,14 +346,27 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
   return()=>{active=false;window.removeEventListener('agro:studio:located',receive)}
  },[draftReady,client,robotId])
  async function configureWorkspace(workspaceId?:string,section='interfaces'){
-  if(!onNavigate)return
+  if(!onNavigate||!robotId||!root.current||leavingForConfig.current)return
+  const anchor=taskAnchor(root.current,section)
+  const returnTo:StudioLocation={
+   page:entry,robotId,taskId:current.id,draftId:current.id?undefined:draftId.current,returnKey:crypto.randomUUID(),
+   machineId:owner?.machineId,stateId:owner?.stateId,stateLabel:owner?.stateLabel,phase:owner?.phase,
+   section:section==='interfaces'?'interfaces':'provider',field:anchor.field
+  }
+  const key=taskReturnKey(returnTo)!
+  let accepted=false
   try{
-   sessionStorage.setItem(draftKey,JSON.stringify({current:{...current,workspace_ids:selectedWorkspaceIds},payload,stopPayload,conditionValue,inputRows,outputRows,dirty,detail,previousInterface}))
-   const page=root.current?.closest('.studio-workspace')?'editor':'system'
+   sessionStorage.setItem(key,JSON.stringify({
+    current:{...current,workspace_ids:selectedWorkspaceIds},draftId:returnTo.draftId,
+    payload,stopPayload,conditionValue,inputRows,outputRows,dirty,detail,previousInterface,
+    panel,query,settingsOpen,providerOpen,messageOpen,concurrencyOpen,portSections,expanded,formMode,anchor
+   }))
    leavingForConfig.current=true
-   const accepted=await locateStudio({page:'overview',robotId,workspaceId,section,returnTo:{page,taskId:current.id,section:'provider'}})
-   if(!accepted)sessionStorage.removeItem(draftKey)
-  }catch(cause){setError(cause)}finally{leavingForConfig.current=false}
+   accepted=await locateStudio({page:'overview',robotId,workspaceId,section,returnTo})
+  }catch(cause){setError(cause)}finally{
+   leavingForConfig.current=false
+   if(!accepted)sessionStorage.removeItem(key)
+  }
  }
  function manageWorkspaces(){const sources=selectedInterface?.workspace_ids.length?selectedInterface.workspace_ids:selectedWorkspaceIds;void configureWorkspace(sources.length===1?sources[0]:undefined,'interfaces')}
  function selectWorkspaces(ids:string[]){setResolving(ids.length>0);if(!ids.length)invalidateCommunication();workspaceChanged.current=true;generation.current++;setSchemaEpoch(epoch=>epoch+1);setError(null);setSchemaFields(null);setFields(null);update({workspace_ids:ids,schema_id:undefined,...(current.execution_workspace_id&&!ids.includes(current.execution_workspace_id)?{execution_workspace_id:undefined}:{})})}
@@ -349,21 +408,21 @@ export default function RosTaskLibrary({client,requestedTask,requestKey,contextL
  <div data-task-section={detail==='message'?'message':'ports'}>{detail==='message'?<DisclosureCard open={messageOpen} onOpenChange={setMessageOpen} title={current.kind==='subscribe_wait'?t("等待条件"):current.kind==='action'?t("目标参数"):current.kind==='service'?t("请求参数"):t("消息内容")} summary={current.kind==='compute'?t("处理操作")+' · '+(current.operation||'copy_fields'):current.ros_type||t("尚未选择接口类型")} count={messageFields?Object.keys(messageFields).length:0} status={!parsedPayload?<span style={{color:'var(--red)'}}>{t("配置待核对")}</span>:undefined}><div className="ros-section-title"><div className="ros-inline-actions">{schemaSource&&<small className="ros-schema-source">{t('接口定义已加载')}</small>}{schemaFields&&current.kind!=='subscribe_wait'&&<button type="button" onClick={()=>setFormMode(!formMode)}>{formMode?t('编辑 JSON'):t('返回表单')}</button>}</div></div>
  {current.kind==='compute'?<><Field label={t('处理操作')}><RosSelect value={current.operation||'copy_fields'} label={t('处理操作')} onChange={operation=>update({operation,execution_policy:{}})} options={[{value:'wait_stationary',label:t('等待关节稳定')},{value:'copy_fields',label:t('整理数据字段')},{value:'extension',label:t('工作区计算扩展')}]}/></Field><p>{t('固定参数在这里配置，需要上游数据的字段在输入与输出中绑定')}</p>{parsedPayload&&Object.keys(parsedPayload).length>0&&<SchemaMessageForm fields={fallbackFields(parsedPayload)} value={parsedPayload} onChange={value=>{setPayload(pretty(value));setDirty(true)}}/>}{current.operation==='extension'&&<><Field label={t('计算入口')}><input value={current.compute_entrypoint||''} placeholder="package.module:function" onChange={e=>update({compute_entrypoint:e.target.value})}/></Field><p className="ros-field-hint">{t('函数接收 payload 与 stop 并返回 JSON 对象；可选 context 提供当前 ROS 时钟与 TF 查询，仅在所选子系统环境执行')}</p></>}<DisclosureCard title={t('参数结构')}><textarea className="ros-code" rows={8} value={payload} onChange={e=>{setPayload(e.target.value);setDirty(true)}}/></DisclosureCard></>:!current.ros_type?<div className="ros-parameter-empty"><Icon name="boxes"/><p>{t('选择工作区和接口后，参数字段会自动显示')}</p></div>:schemaLoading?<div className="ros-parameter-empty" role="status">{t('正在读取参数字段')}</div>:!schemaFields?<div className="ros-parameter-empty"><p>{t('此接口已识别，补齐依赖后会自动加载参数')}</p>{selectedInterface?.issues&&<InterfaceIssues issues={selectedInterface.issues} expanded/>}{onNavigate&&<button onClick={manageWorkspaces}>{t('补充接口定义')}</button>}</div>:current.kind==='subscribe_wait'?<><Field label={t("触发条件")}><RosSelect label={t("触发条件")} value={current.condition?.operator||'any'} onChange={value=>update({condition:{...current.condition,operator:value}})} options={[{value:'any',label:t("收到任意消息")},{value:'equals',label:t("字段等于")},{value:'not_equals',label:t("字段不等于")},{value:'greater',label:t("字段大于")},{value:'less',label:t("字段小于")}]}/></Field>{(current.condition?.operator||'any')!=='any'&&<div className="ros-form-grid"><Field label={t("消息字段路径")}><input aria-invalid={!!messageFields&&!!current.condition?.field&&!schemaFieldAt(messageFields,current.condition.field)} list="ros-wait-field-options" value={current.condition?.field||''} placeholder={t("data 或 pose.position.x")} onChange={e=>update({condition:{...current.condition,field:e.target.value}})}/></Field><Field label={t("期望值")}><input value={conditionValue} onChange={e=>{setConditionValue(e.target.value);setDirty(true)}} placeholder="true / 1 / ready"/></Field><datalist id="ros-wait-field-options">{schemaFields&&leafFields(schemaFields.fields).map(({path})=><option key={path.join('.')} value={path.join('.')}/>)}</datalist></div>}</>:formMode&&messageFields&&parsedPayload?<><MessageFieldIssues fields={messageFields} value={parsedPayload} onChange={value=>{setPayload(pretty(value));setDirty(true)}}/><SchemaMessageForm onAnnotate={selectedInterface&&!selectedInterface.foundation?annotate:undefined} fields={messageFields} value={parsedPayload} onChange={value=>{setPayload(pretty(value));setDirty(true)}} onExpose={(path,value)=>expose(path,value,true)}/></>:<><textarea rows={8} aria-label={t('请求消息 JSON')} aria-invalid={!parsedPayload} spellCheck={false} className="ros-code" value={payload} onChange={event=>{setPayload(event.target.value);setDirty(true)}}/>{!parsedPayload&&<small className="ros-invalid">{t('消息必须是有效的 JSON 对象')}</small>}</>}
 
- {schemaFields&&['action','service','subscribe_wait'].includes(current.kind)&&<DisclosureCard title={t("选择需要输出到任务的字段")} count={leafFields(schemaFields.output_fields||schemaFields.fields).length+extraOutputFields.length} summary={t("输出 {0}",{0:outputRows.length})}>{leafFields(schemaFields.output_fields||schemaFields.fields).map(({path,value})=><div key={path.join('.')}><code>{path.join('.')}</code><button disabled={outputRows.some(row=>row.path===path.join('.'))} onClick={()=>expose(path,value,false)}>{outputRows.some(row=>row.path===path.join('.'))?t("已添加"):t("设为任务输出")}</button></div>)}{extraOutputFields.map(field=><div key={field.path}><code>{field.path}</code><button disabled={outputRows.some(row=>row.path===field.path)} onClick={()=>expose(field.path.split('.'),field.contract.type==='integer'?0:{},false)}>{outputRows.some(row=>row.path===field.path)?t("已添加"):t("设为任务输出")}</button></div>)}</DisclosureCard>}
+ {schemaFields&&['action','service','subscribe_wait'].includes(current.kind)&&<DisclosureCard {...disclosure('outputs')} title={t("选择需要输出到任务的字段")} count={leafFields(schemaFields.output_fields||schemaFields.fields).length+extraOutputFields.length} summary={t("输出 {0}",{0:outputRows.length})}>{leafFields(schemaFields.output_fields||schemaFields.fields).map(({path,value})=><div key={path.join('.')}><code>{path.join('.')}</code><button disabled={outputRows.some(row=>row.path===path.join('.'))} onClick={()=>expose(path,value,false)}>{outputRows.some(row=>row.path===path.join('.'))?t("已添加"):t("设为任务输出")}</button></div>)}{extraOutputFields.map(field=><div key={field.path}><code>{field.path}</code><button disabled={outputRows.some(row=>row.path===field.path)} onClick={()=>expose(field.path.split('.'),field.contract.type==='integer'?0:{},false)}>{outputRows.some(row=>row.path===field.path)?t("已添加"):t("设为任务输出")}</button></div>)}</DisclosureCard>}
  {current.kind==='subscribe_wait'&&messageFields&&parsedPayload&&<MessageFieldIssues fields={messageFields} value={parsedPayload} onChange={value=>{setPayload(pretty(value));setDirty(true)}}/>}
- {current.kind==='publish_periodic'&&<DisclosureCard title={t("停止消息")} summary={t("任务停止时发送，用于撤销持续输出")} status={!parsedStop?<span style={{color:'var(--red)'}}>{t("配置待核对")}</span>:undefined}><p>{t("任务停止时发送，用于撤销持续输出")}</p>{messageFields&&formMode&&parsedStop?<><MessageFieldIssues fields={messageFields} value={parsedStop} onChange={value=>{setStopPayload(pretty(value));setDirty(true)}}/><SchemaMessageForm onAnnotate={selectedInterface&&!selectedInterface.foundation?annotate:undefined} fields={messageFields} value={parsedStop} onChange={value=>{setStopPayload(pretty(value));setDirty(true)}}/></>:<textarea rows={5} aria-label={t("停止消息 JSON")} className="ros-code" value={stopPayload} onChange={e=>{setStopPayload(e.target.value);setDirty(true)}} spellCheck={false}/>}</DisclosureCard>}</DisclosureCard>:<><Ports open={portSections.inputs} onOpenChange={open=>setPortSections(old=>({...old,inputs:open}))} title={t("输入")} rows={inputRows} input validFields={messageFields||undefined} onChange={rows=>{setInputRows(rows);setDirty(true)}}/><Ports open={portSections.outputs} onOpenChange={open=>setPortSections(old=>({...old,outputs:open}))} title={t("输出")} rows={outputRows} input={false} extraFields={extraOutputFields} validFields={schemaFields?.output_field_schemas||messageFields||undefined} onChange={rows=>{setOutputRows(rows);setDirty(true)}}/></>}</div>
- <TaskResults key={current.id||'draft'} task={current} schema={schemaFields} update={update}/>
+ {current.kind==='publish_periodic'&&<DisclosureCard {...disclosure('stopPayload')} title={t("停止消息")} summary={t("任务停止时发送，用于撤销持续输出")} status={!parsedStop?<span style={{color:'var(--red)'}}>{t("配置待核对")}</span>:undefined}><p>{t("任务停止时发送，用于撤销持续输出")}</p>{messageFields&&formMode&&parsedStop?<><MessageFieldIssues fields={messageFields} value={parsedStop} onChange={value=>{setStopPayload(pretty(value));setDirty(true)}}/><SchemaMessageForm onAnnotate={selectedInterface&&!selectedInterface.foundation?annotate:undefined} fields={messageFields} value={parsedStop} onChange={value=>{setStopPayload(pretty(value));setDirty(true)}}/></>:<textarea rows={5} aria-label={t("停止消息 JSON")} className="ros-code" value={stopPayload} onChange={e=>{setStopPayload(e.target.value);setDirty(true)}} spellCheck={false}/>}</DisclosureCard>}</DisclosureCard>:<><Ports open={portSections.inputs} onOpenChange={open=>setPortSections(old=>({...old,inputs:open}))} title={t("输入")} rows={inputRows} input validFields={messageFields||undefined} onChange={rows=>{setInputRows(rows);setDirty(true)}}/><Ports open={portSections.outputs} onOpenChange={open=>setPortSections(old=>({...old,outputs:open}))} title={t("输出")} rows={outputRows} input={false} extraFields={extraOutputFields} validFields={schemaFields?.output_field_schemas||messageFields||undefined} onChange={rows=>{setOutputRows(rows);setDirty(true)}}/></>}</div>
+ <TaskResults disclosure={disclosure} key={current.id||'draft'} task={current} schema={schemaFields} update={update}/>
  </fieldset><ErrorFields value={error}/></div></main>
- <aside className="ros-inspector" id={panelId+'-inspector'} hidden={!showInspector}><fieldset disabled={busy} className="ros-form-fields"><DisclosureCard title={t("执行设置")} summary={t(current.kind==='action'?"任务总时限 · 秒":"等待超时 · 秒")+' · '+current.timeout_s}><Field label={t(current.kind==='action'?"任务总时限 · 秒":"等待超时 · 秒")}><input type="number" min="0.2" max="3600" step="0.5" value={current.timeout_s} onChange={e=>update({timeout_s:Number(e.target.value)})}/></Field>{current.kind==='publish_periodic'&&<Field label={t("发布频率 · Hz")}><input type="number" min="0.2" max="100" step="0.5" value={current.rate_hz} onChange={e=>update({rate_hz:Number(e.target.value)})}/></Field>}{!['action','service'].includes(current.kind)&&<Field label={t("消息传输")}><select value={current.qos_reliability||(current.kind==='subscribe_wait'?'best_effort':'reliable')} onChange={e=>update({qos_reliability:e.target.value as 'reliable'|'best_effort'})}><option value="reliable">Reliable</option><option value="best_effort">Best Effort</option></select></Field>}
+ <aside className="ros-inspector" id={panelId+'-inspector'} hidden={!showInspector}><fieldset disabled={busy} className="ros-form-fields"><DisclosureCard {...disclosure('timing')} title={t("执行设置")} summary={t(current.kind==='action'?"任务总时限 · 秒":"等待超时 · 秒")+' · '+current.timeout_s}><Field label={t(current.kind==='action'?"任务总时限 · 秒":"等待超时 · 秒")}><input type="number" min="0.2" max="3600" step="0.5" value={current.timeout_s} onChange={e=>update({timeout_s:Number(e.target.value)})}/></Field>{current.kind==='publish_periodic'&&<Field label={t("发布频率 · Hz")}><input type="number" min="0.2" max="100" step="0.5" value={current.rate_hz} onChange={e=>update({rate_hz:Number(e.target.value)})}/></Field>}{!['action','service'].includes(current.kind)&&<Field label={t("消息传输")}><select value={current.qos_reliability||(current.kind==='subscribe_wait'?'best_effort':'reliable')} onChange={e=>update({qos_reliability:e.target.value as 'reliable'|'best_effort'})}><option value="reliable">Reliable</option><option value="best_effort">Best Effort</option></select></Field>}
  </DisclosureCard><DisclosureCard open={concurrencyOpen} onOpenChange={setConcurrencyOpen} title={t('并发与互斥')} count={current.resources?.length||0} summary={current.resources?.length?current.resources.map(resource=>(current.resource_labels?.[resource.name]||resource.name||t('选择对象'))+' · '+t(resource.access==='shared'?'允许共享':'独占使用')).join(' / '):t('未设置额外的并发限制')} status={current.resources?.some(resource=>!resource.name)?<span style={{color:'var(--red)'}}>{t("配置待核对")}</span>:undefined}><p className="ros-field-hint">{t('独占使用会阻止其他任务同时使用同一对象，共享使用允许并行')}</p>
  {(current.resources||[]).map((resource,index)=><div className="ros-resource-fields" key={index}><RosSelect label={t('设备或互斥对象')} value={resource.name} options={[{value:'',label:t('选择设备或互斥对象')},...resources.filter(item=>item.name===resource.name||!current.resources?.some(selected=>selected.name===item.name)).map(item=>({value:item.name,label:item.label})),...(!resources.some(item=>item.name===resource.name)&&resource.name?[{value:resource.name,label:current.resource_labels?.[resource.name]||resource.name}]:[])]} onChange={name=>update({resources:current.resources?.map((item,i)=>i===index?{...item,name}:item),resource_labels:{...current.resource_labels,[name]:resources.find(item=>item.name===name)?.label||name}})}/><RosSelect label={t('使用方式')} value={resource.access} options={[{value:'exclusive',label:t('独占使用')},{value:'shared',label:t('允许共享')}]} onChange={value=>update({resources:current.resources?.map((item,i)=>i===index?{...item,access:value as 'exclusive'|'shared'}:item)})}/><button aria-label={t('移除对象')} onClick={()=>update({resources:current.resources?.filter((_,i)=>i!==index)})}><Icon name="x"/></button></div>)}
  {!current.resources?.length&&<p className="ros-field-hint">{t('未设置额外的并发限制')}</p>}<div className="buttons"><button onClick={()=>update({resources:[...(current.resources||[]),{name:'',access:'exclusive'}]})}>{t('选择对象')}</button><button onClick={()=>void addResource()}>{t('新增对象')}</button></div><p className="ros-field-hint">{t('仅协调 Studio 调度的任务，外部 ROS2 程序不受此规则约束')}</p></DisclosureCard>
- {current.id&&<DisclosureCard title={t('使用位置')} count={(uses[current.id]||[]).length} summary={(uses[current.id]||[]).map(use=>use.name).join(' · ')||t('尚未被状态或行为树使用')}>{(uses[current.id]||[]).length?(uses[current.id]||[]).map((use,index)=><div key={index}><strong>{use.name}</strong><small>{use.detail.split(' / ').map(part=>t(part)).join(' / ')}</small></div>):<p className="ros-field-hint">{t('尚未被状态或行为树使用')}</p>}</DisclosureCard>}
+ {current.id&&<DisclosureCard {...disclosure('uses')} title={t('使用位置')} count={(uses[current.id]||[]).length} summary={(uses[current.id]||[]).map(use=>use.name).join(' · ')||t('尚未被状态或行为树使用')}>{(uses[current.id]||[]).length?(uses[current.id]||[]).map((use,index)=><div key={index}><strong>{use.name}</strong><small>{use.detail.split(' / ').map(part=>t(part)).join(' / ')}</small></div>):<p className="ros-field-hint">{t('尚未被状态或行为树使用')}</p>}</DisclosureCard>}
  {current.kind==='action'&&<p className="ros-field-hint">{t("总时限涵盖整个任务，超时会请求停止；子系统中的单步运动时限单独生效")}</p>}
- <DisclosureCard title={t('执行语义')} summary={t('声明重复、取消与并发能力，资源冲突仍会阻止执行')}>
+ <DisclosureCard {...disclosure('policy')} title={t('执行语义')} summary={t('声明重复、取消与并发能力，资源冲突仍会阻止执行')}>
   {(['readonly','repeatable','cancelable','concurrent'] as const).map((key,index)=>{const readonly=current.kind==='subscribe_wait'||current.kind==='compute'&&current.operation!=='extension';return <label className="toggle" key={key}><input type="checkbox" disabled={key==='readonly'&&['action','publish_once','publish_periodic'].includes(current.kind)} checked={current.execution_policy?.[key]??readonly} onChange={e=>update({execution_policy:{...current.execution_policy,[key]:e.target.checked}})}/>{t(['只读任务','允许重复执行','可确认取消','允许并发'][index])}</label>})}
  </DisclosureCard>
- <DisclosureCard title={t('工程文件引用')} summary={t('只重定位明确声明的文件字段')}><label className="field"><span>{t('文件字段路径，每行一项')}</span><textarea rows={3} value={(current.path_fields||[]).join('\n')} placeholder="payload.config_file" onChange={e=>update({path_fields:e.target.value.split('\n').filter(Boolean)})}/></label></DisclosureCard>
+ <DisclosureCard {...disclosure('paths')} title={t('工程文件引用')} summary={t('只重定位明确声明的文件字段')}><label className="field"><span>{t('文件字段路径，每行一项')}</span><textarea rows={3} value={(current.path_fields||[]).join('\n')} placeholder="payload.config_file" onChange={e=>update({path_fields:e.target.value.split('\n').filter(Boolean)})}/></label></DisclosureCard>
  <div className="ros-execution-note"><Icon name="info"/><p>{current.kind==='action'?t("完成目标后返回结果，退出状态时取消目标并等待停止确认"):current.kind==='service'?t("服务响应代表请求完成，设备运动应使用 Action 跟踪"):current.kind==='publish_once'?t("发送完成后结束任务，不代表设备已完成执行"):current.kind==='publish_periodic'?t("停止周期发布后发送停止消息，设备端应配置心跳保护"):t("收到匹配消息后完成，消息字段可映射为任务输出")}</p></div>
  {current.id&&<button className="ros-delete" disabled={busy||!!uses[current.id]?.length} title={uses[current.id]?.length?t('任务正在使用，请先解除关联'):undefined} onClick={()=>void run(()=>remove())}><Icon name="trash"/>{t("删除任务")}</button>}</fieldset>{onBack&&<button className="ros-back" disabled={busy} onClick={onBack}><Icon name="arrow-left"/>{t("返回状态")}</button>}</aside>
  </div><footer className="ros-status" role="status"><span title={notice||current.ros_type}>{t(notice)||current.ros_type||t('选择通信方式，配置接口与消息')}</span><span>{current.id&&<>{t('引用位置 {0}',{0:uses[current.id]?.length||0})}<span className="ros-status-divider"/></>}{t("输入 {0}",{0:inputRows.length})}<span className="ros-status-divider"/>{t("输出 {0}",{0:outputRows.length})}</span></footer>
