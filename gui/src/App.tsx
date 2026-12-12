@@ -1,3 +1,6 @@
+import {WorkbenchBar, WorkbenchSidebar, useRail} from './components/WorkbenchChrome'
+import StudioSearch from './components/StudioSearch'
+import {useWorkspaceHistory} from './useWorkspaceHistory'
 import {DialogHost, requestNavigation, reportError} from './components/StudioDialogs'
 import {AnimatePresence, LayoutGroup, motion} from 'motion/react'
 import {springs, fade, PresenceLayer, isComposingKey} from './motion'
@@ -23,16 +26,13 @@ function loadSettings(): Settings {
     return { theme: value.theme === 'light' || value.theme === 'dark' ? value.theme : 'system', language: value.language === 'en' ? 'en' : 'zh', compact: value.compact === true }
   } catch { return defaults }
 }
-function currentWorkspace(): Workspace {
-  const path = location.pathname.split('/')[2]
-  return path === 'overview' || path === 'system' || path === 'runtime' || path === 'settings' || path === 'records' || path === 'editor' ? path : 'overview'
-}
-
 export default function App() {
   const [settings, setSettings] = useState(loadSettings)
   const t=useMemo(()=>translator(settings.language),[settings.language])
   const motionScope=useId()
-  const [workspace, setWorkspace] = useState<Workspace>(currentWorkspace)
+  const {workspace,enter,epoch:navigationEpoch,canBack,canForward}=useWorkspaceHistory()
+  const rail=useRail()
+  const [search,setSearch]=useState(false)
   const [client, setClient] = useState<ApiClient | null>(null)
   const active = useRef<ApiClient | null>(null)
   const observationRevision = useRef(0)
@@ -63,14 +63,6 @@ export default function App() {
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* 设置存储不可用时仍保留当前界面 */ }
     return () => preferred.removeEventListener('change', applyTheme)
   }, [settings, text.brand])
-  useEffect(() => {
-    const back = async () => {
-      if (!await requestNavigation()) { history.pushState({}, '', `/ui/${workspace}`); return }
-      setWorkspace(currentWorkspace())
-    }
-    window.addEventListener('popstate', back)
-    return () => window.removeEventListener('popstate', back)
-  }, [workspace])
   useEffect(() => () => { active.current?.disconnect();  }, [])
   useEffect(() => {
     let cancelled = false
@@ -112,8 +104,7 @@ export default function App() {
         active.current = null
         setClient(null)
         setRobotDirectory(null)
-        history.replaceState(null, '', '/ui/overview')
-        setWorkspace('overview')
+        enter('overview',true)
         setPending(false)
         setError('unauthorized')
       } else if (observationRevision.current === revision) {
@@ -173,16 +164,13 @@ export default function App() {
     setPending(false)
     setBusy(false)
     setError(null)
-    history.pushState(null, '', '/ui/overview')
-    setWorkspace('overview')
+    enter('overview')
   }
-  const navigationEpoch=useRef(0)
   async function navigate(next: Workspace) {
     if(next===workspace)return
     const epoch=++navigationEpoch.current
     if(!await requestNavigation()||epoch!==navigationEpoch.current)return
-    history.pushState(null, '', `/ui/${next}`)
-    setWorkspace(next)
+    enter(next)
   }
   async function reconnectLocal(){
     if(!window.agroDesktop)return
@@ -216,7 +204,7 @@ export default function App() {
           rememberStudioLocation(selectedRobot.id,location.returnTo)
         }
         rememberStudioLocation(selectedRobot.id,location)
-        if(target.page!==workspace){history.pushState(null,'',`/ui/${target.page}`);setWorkspace(target.page)}
+        if(target.page!==workspace){enter(target.page)}
         else window.dispatchEvent(new CustomEvent('agro:studio:located',{detail:location}))
         respond?.(true)
       }catch(cause){reportError(cause);respond?.(false)}
@@ -249,37 +237,43 @@ export default function App() {
     return()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',key);if(previous?.isConnected)previous.focus()}
   },[projectPicker,projectSection])
 
+  function openSearch(){
+    if(projectPicker||pending||document.querySelector('dialog[open]'))return
+    rail.close();setSearch(true)
+  }
+  useEffect(()=>{
+    function shortcuts(event:KeyboardEvent){
+      if(event.defaultPrevented||isComposingKey(event)||projectPicker||pending||document.querySelector('dialog[open], [popover]:popover-open'))return
+      if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='k'){
+        event.preventDefault();openSearch()
+      }
+      if(!event.altKey||event.ctrlKey||event.shiftKey||event.metaKey)return
+      if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+        event.preventDefault()
+        rail.close()
+        if(event.key==='ArrowLeft'&&canBack)history.back()
+        if(event.key==='ArrowRight'&&canForward)history.forward()
+      }
+    }
+    window.addEventListener('keydown',shortcuts)
+    return()=>window.removeEventListener('keydown',shortcuts)
+  },[projectPicker,pending,canBack,canForward,rail.overlay])
+  const chrome={workspace,text,navigate,manage:openRobotManager,rail}
+
   return <LocaleProvider language={settings.language}><LayoutGroup id={motionScope}>
     <div className={`app atil-shell ${settings.compact ? 'compact' : ''} ${canEditRobot && ['overview','system','editor','runtime','records'].includes(workspace) ? 'app-studio atil-workspace' : ''}`}>
-      <header className="titlebar">
-        <div className="brand-mini"><Icon name="association" /><strong>ATIL Robot Studio</strong></div>
-        <span className="title-center">{selectedRobot?.name || text.brand}<span className="title-connection" title={observation ? text.connected : text.offline}><span className={`dot ${observation ? 'live' : ''}`} /></span></span>
-        <div className="title-actions"><button disabled={pending} className="title-button" aria-label={text.appearance} onClick={() => setSettings({ ...settings, theme: document.documentElement.dataset.theme === 'light' ? 'dark' : 'light' })}><Icon name="sun" /></button>
+      <WorkbenchBar {...chrome} back={canBack} forward={canForward} robot={selectedRobot?.name} connected={!!observation} lastSeen={lastSeen} search={openSearch}>
+        <div className="title-actions"><button disabled={pending} className="title-button" aria-label={text.appearance} onClick={() => setSettings({ ...settings, theme: document.documentElement.dataset.theme === 'light' ? 'dark' : 'light' })}><Icon name={settings.theme==='dark'?'sun':'moon'} /></button>
           <button disabled={pending} className="title-button" aria-label={text.openSettings} onClick={() => navigate('settings')}><Icon name="settings" /></button>
           {window.agroDesktop && <div className="window-controls">
             <button className="title-button" aria-label={text.minimizeWindow} onClick={() => void window.agroDesktop?.minimize()}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg></button>
             <button className="title-button" aria-label={text.maximizeWindow} onClick={() => void window.agroDesktop?.maximize()}><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1" /></svg></button>
             <button className="title-button window-close" aria-label={text.closeWindow} onClick={async() => {if(await requestNavigation())void window.agroDesktop?.close()}}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" /></svg></button>
           </div>}</div>
-      </header>
-      <div className="shell" inert={pending}>
-        <aside className="sidebar">
-          <button className="sidebar-project project-picker-trigger" aria-label={t("选择机器人")} aria-haspopup="dialog" aria-expanded={projectPicker} onClick={()=>openRobotManager()}><Icon name="association"/><span>{selectedRobot?.name || t("选择机器人")}</span><Icon name="chevron-down"/></button>
-          <div className="sidebar-robot-actions"><button className="sidebar-new-robot" aria-label={t("新建机器人")} title={t("新建机器人")} onClick={()=>openRobotManager('create')}><Icon name="plus"/><span>{t("新建机器人")}</span></button></div>
-          <p className="nav-caption">{text.workflow}</p>
-          <nav aria-label={text.workflow}>
-            {(['overview', 'system', 'editor', 'runtime'] as const).map(item => <button className="nav-item" key={item} title={text[item]} aria-label={text[item]} aria-current={workspace === item ? 'page' : undefined} onClick={() => navigate(item)}>
-              {workspace===item&&<motion.span className="navigation-selection" layoutId="main-navigation" transition={springs.quick}/>}<Icon name={item==='overview'?'association':item==='system'?'network':item==='editor'?'git-branch':'play-circle'} /><span>{text[item]}</span>
-            </button>)}
-          </nav>
-          <div className="sidebar-spacer" />
-          <p className="nav-caption">{text.application}</p>
-          <button className="nav-item" aria-label={text.settings} title={text.settings} aria-current={workspace === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>{workspace==='settings'&&<motion.span className="navigation-selection" layoutId="main-navigation" transition={springs.quick}/>}<Icon name="settings" /><span>{text.settings}</span></button>
-
-          <div className="runtime-card"><span className={`dot ${observation ? 'live' : ''}`} />{observation ? text.connected : text.offline}<small>{t("Studio 服务")}</small><small>{selectedRobot?.name||t("未选择机器人系统")}</small></div>
-        </aside>
-        <section className="content-wrap">
-          <div className="top-status"><span className="breadcrumb">{text.subtitle} / {text[workspace]}</span><span className="pill">{text.localOnly}</span><span className="pill"><span className={`dot ${observation ? 'live' : ''}`} />{observation ? text.connected : text.offline}</span></div>
+      </WorkbenchBar>
+      <div className="shell" inert={pending||projectPicker||search}>
+        <WorkbenchSidebar {...chrome}/>
+        <section className="content-wrap" inert={rail.overlay}>
           <main className="content"><motion.div initial={{opacity:0}} animate={{opacity:1}} transition={fade} key={workspace+':'+(robotDirectory?.selected_id||'none')} className="page page-enter">
           <div className="page-heading"><div><p className="eyebrow">AGROTECH · WORKSPACE</p><h1>{workspace === 'settings' ? text.settingsTitle : text[workspace]}</h1><p className="page-description">{workspace === 'settings' ? text.settingsHint : text[workspace === 'overview' ? 'overviewHint' : workspace === 'system' ? 'systemHint' : workspace === 'editor' ? 'editorHint' : workspace === 'records' ? 'recordsHint' : 'runtimeHint']}</p></div>
             {client && <div className="buttons"><button disabled={busy} onClick={refresh}><Icon name="refresh" />{text.refresh}</button></div>}
@@ -331,6 +325,7 @@ export default function App() {
     <AnimatePresence>{projectPicker&&<PresenceLayer initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0,pointerEvents:'none'}} transition={fade} className="project-sheet-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!projectBusy.current)setProjectPicker(false)}}><motion.section ref={projectSheet} layout initial={{opacity:0,y:10,scale:.985}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:6,scale:.99}} transition={springs.panel} className="project-sheet" role="dialog" aria-modal="true" aria-label={t("机器人管理")}><RobotLibrary initialSection={projectSection} client={client} directory={robotDirectory} onRefresh={refreshProjects} onReconnect={reconnectLocal} onBusyChange={value=>{projectBusy.current=value}} onClose={()=>{if(!projectBusy.current)setProjectPicker(false)}} onNavigate={next=>{setProjectPicker(false);navigate(next)}}/></motion.section></PresenceLayer>}</AnimatePresence>
     <PendingDialog open={pending} text={text} error={error ? text[error] : undefined} onClose={() => setPending(false)} actions={<span className="muted">{text.futureActions}</span>} />
 
+    {search&&<StudioSearch key={selectedRobot?.id} client={client} robotId={selectedRobot?.id} text={text} onClose={()=>setSearch(false)} navigate={navigate} manage={openRobotManager}/>}
     <DialogHost/>
   </LayoutGroup></LocaleProvider>
 }

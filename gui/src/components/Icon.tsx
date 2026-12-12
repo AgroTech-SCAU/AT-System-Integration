@@ -1,5 +1,9 @@
 // 图标路径改编自 SerialArm-Core launcher，授权说明见 gui/THIRD_PARTY_NOTICES.md
 const paths = {
+  chevrons: 'M7 9l5-5 5 5M7 15l5 5 5-5',
+  history: 'M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2',
+  state: 'M7 4h10q3 0 3 3v10q0 3-3 3H7q-3 0-3-3V7q0-3 3-3z',
+  moon: 'M20.5 14A8.9 8.9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
   brand: 'M12 4 14 10 20 12 14 14 12 20 10 14 4 12 10 10zM12 1v2M12 21v2M1 12h2M21 12h2',
   plus: 'M12 5v14M5 12h14',
   more: 'M5 12h.01M12 12h.01M19 12h.01',

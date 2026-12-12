@@ -14,38 +14,8 @@
 .hsm-workbench .wb-container-bg{fill:color-mix(in srgb,var(--side) 94%,var(--accent));stroke:none;pointer-events:none}.hsm-workbench .wb-container-bg.is-live{fill:color-mix(in srgb,var(--green) 4%,var(--side))}.hsm-workbench .is-composite .wb-node-body,.hsm-workbench .is-composite.is-live .wb-node-body{fill:transparent;pointer-events:stroke}.hsm-workbench .wb-container-handle{fill:transparent;stroke:none}
 .ros-workbench .ros-expose-port{border:0;background:transparent;color:var(--accent);padding:4px 0;font-size:10px;min-height:22px}.ros-output-fields{margin:18px 0;font-size:11px}.ros-output-fields>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.ros-output-fields button{font-size:10px;min-height:25px}
 .run-events button:has(small){flex-direction:column;align-items:flex-start;gap:5px}.run-events button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent)}.run-events button small{font-size:10px;color:var(--dim)}
-/* Shared application navigation, identical in settings and every workspace */
-.app.atil-shell .shell{flex-direction:row}
-.app.atil-shell .sidebar{width:clamp(156px, 14vw, 184px);flex:none;padding:14px 10px 12px;display:flex;flex-direction:column;gap:0;overflow:auto;background:var(--side);border-right:1px solid var(--line);border-bottom:0}
-.app.atil-shell .sidebar-project{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;height:42px;min-height:42px;margin:0 0 8px;padding:6px 9px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:var(--studio-body);overflow:hidden}
-.app.atil-shell .sidebar-project span{display:block;flex:1;min-width:0;font-size:var(--studio-body);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.app.atil-shell .sidebar-project>.association-icon{width:25px;height:25px;flex:none}
-.app.atil-shell .sidebar-project>svg:last-child{display:block;width:12px;height:12px;flex:none;margin:0;color:var(--dim)}
-.app.atil-shell .sidebar .nav-caption{display:none}
-.app.atil-shell .sidebar nav{display:block;flex:none;width:100%;margin:0}
-.app.atil-shell .sidebar .nav-item{display:flex;align-items:center;justify-content:flex-start;flex:none;width:100%;height:40px;min-height:40px;margin:0 0 6px;padding:0 12px;gap:10px;font-size:var(--studio-body);border:1px solid transparent;border-radius:8px;white-space:nowrap}
-.app.atil-shell .sidebar .nav-item span{display:inline;flex:1;font-size:var(--studio-body)}
-.app.atil-shell .sidebar .nav-item>svg,.app.atil-shell .sidebar .nav-item>.association-icon{width:21px;height:21px;flex:none}
-.app.atil-shell .sidebar .nav-item[aria-current]{color:var(--accent);background:var(--tint);border-color:color-mix(in srgb,var(--accent) 18%,transparent);box-shadow:none}
-.app.atil-shell .sidebar-spacer{display:block;flex:1;min-height:10px}
-.app.atil-shell .runtime-card{display:block;flex:none;margin:8px 2px 0;padding:12px 8px 0;border:0;border-top:1px solid var(--line);background:transparent;font-size:var(--studio-small);line-height:1.8}
-.app.atil-shell .runtime-card small{font-size:10px}
-.sidebar-robot-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:0 3px;margin:0 0 20px;flex:none}
-.sidebar-robot-actions>button{min-height:30px;font-size:var(--studio-small);border:1px solid var(--line);background:var(--subtle);padding:4px 7px;gap:5px;color:var(--muted)}
-.sidebar-robot-actions>button:hover{color:var(--text);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
-.sidebar-robot-actions svg{width:14px;height:14px;flex:none}
 .association-icon{display:inline-block;width:18px;height:18px;object-fit:contain;flex:none;vertical-align:middle}
 .brand-mini>.association-icon{width:25px;height:25px}.library-icon>.association-icon{width:31px;height:31px}.robot-avatar>.association-icon{width:26px;height:26px}
-@media(max-width:1060px){
- .app.atil-shell .sidebar{width:54px;padding:10px 7px;overflow:auto}
- .app.atil-shell .sidebar-project{padding:0;justify-content:center;height:38px;min-height:38px;margin-bottom:10px}
- .app.atil-shell .sidebar-project span,.app.atil-shell .sidebar-project>svg:last-child{display:none}
- .app.atil-shell .sidebar .nav-item{justify-content:center;width:38px;height:38px;min-height:38px;padding:0;gap:0}
- .app.atil-shell .sidebar .nav-item span{display:none}
- .app.atil-shell .runtime-card{display:none}
- .sidebar-robot-actions{display:flex;padding:0;margin-bottom:16px}.sidebar-robot-actions>.sidebar-new-robot{width:38px;min-height:30px;padding:4px}
- .sidebar-robot-actions .sidebar-new-robot span{display:none}
-}
 
 .run-attention{padding:14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;background:var(--tint);font-size:12px;margin:16px 0}.run-attention p{font-size:11px;line-height:1.7;color:var(--muted)}.run-attention button{font-size:11px}
 

@@ -1,8 +1,10 @@
+@font-face{font-family:StudioLatin;src:url("/fonts/Inter.woff2") format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-024F}
+@font-face{font-family:StudioPlex;src:url("/fonts/Plex.woff2") format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0000-024F}
 /* The supplied workbench uses upright interface type and a separate Maple wordmark */
-@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Regular"),url("/ui/fonts/Regular.woff2") format("woff2");font-weight:100 449;font-display:swap}
-@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Medium"),url("/ui/fonts/Medium.woff2") format("woff2");font-weight:450 599;font-display:swap}
-@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Bold"),url("/ui/fonts/Bold.woff2") format("woff2");font-weight:600 900;font-display:swap}
-@font-face{font-family:StudioMaple;src:url("/ui/fonts/Maple.woff2") format("woff2");font-style:italic;font-weight:600;font-display:swap}
+@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Regular"),url("/fonts/Regular.woff2") format("woff2");font-weight:100 449;font-display:swap}
+@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Medium"),url("/fonts/Medium.woff2") format("woff2");font-weight:450 599;font-display:swap}
+@font-face{font-family:StudioHan;src:local("NotoSansCJKsc-Bold"),url("/fonts/Bold.woff2") format("woff2");font-weight:600 900;font-display:swap}
+@font-face{font-family:StudioMaple;src:url("/fonts/Maple.woff2") format("woff2");font-style:italic;font-weight:600;font-display:swap}
 :root,:root[data-theme=light]{
  --bg:#faf7f3;--canvas:#f5efed;--rose:#e8a9c251;--amber:#eec39054;
  --side:#f8f5f0;--card:#fffdf9;--surface:#fffcf9fa;--subtle:#f2ede7;--wash:#fffdf97d;
@@ -25,9 +27,9 @@
  --selection:#ffdeea18;--input:#ffffff09;
 }
 :root{
- --mono:"SFMono-Regular",Consolas,"Liberation Mono",StudioHan,monospace;
+ --mono:StudioPlex,StudioHan,monospace;
  --studio-body:14px;--studio-small:12px;--studio-heading:17px;
- --ui:Inter,"Segoe UI",Arial,StudioHan,"PingFang SC","Microsoft YaHei",sans-serif;
+ --ui:StudioLatin,StudioHan,"PingFang SC","Microsoft YaHei",sans-serif;
  font-family:var(--ui);
 }
 .app.atil-shell{
@@ -54,3 +56,115 @@
 .atil-shell .settings-grid>.panel{box-shadow:none;border-radius:0;padding:20px 0;border:0;background:transparent}
 .atil-shell .settings-grid>.panel+.panel{border-top:1px solid var(--line)}
 .atil-shell .page-heading .eyebrow{display:none}
+
+/* Window bar stays fixed while routes and side panels change */
+.app.atil-shell .titlebar{
+ height:54px;padding:0 0 0 16px;gap:4px;white-space:nowrap;
+ background:color-mix(in srgb,var(--card) 16%,transparent);border-color:var(--panel-edge);
+}
+.app.atil-shell .titlebar button{flex:none;font-size:13px;min-height:30px}
+.atil-shell .brand-mini{padding:0 6px 0 0;gap:10px;flex:none}
+.atil-shell .brand-mini>.association-icon{width:32px;height:32px}
+.atil-shell .brand-mini strong{font:italic 600 15px/1.4 StudioMaple,var(--ui);letter-spacing:-.3px}
+.atil-shell .titlebar .title-button{width:34px;display:flex;align-items:center;justify-content:center;border:0;color:var(--muted);background:transparent}
+.atil-shell .titlebar .title-button:hover:not(:disabled){background:var(--hover);color:var(--text)}
+.atil-shell .titlebar :is(.rail-toggle,.bar-trail button,.bar-robot,.bar-search){height:32px;border-radius:7px;background:none;border:0;padding:0 8px;gap:7px}
+.atil-shell .titlebar .title-button svg{width:17px;height:17px}
+.atil-shell .titlebar :is(.bar-trail,.bar-service,.title-actions){display:flex;align-items:center;gap:2px;margin:0;flex:none}
+.atil-shell .titlebar .bar-trail{margin-left:5px}
+.atil-shell .titlebar .bar-trail button{width:29px}
+.atil-shell .titlebar .bar-trail .bar-section{font-weight:550;width:auto}
+.atil-shell .titlebar :is(.bar-robot,.bar-section)>svg{width:13px;height:13px;flex:none}
+.atil-shell .titlebar .bar-robot{font-weight:550;font-size:14px;min-width:76px;flex:0 1 auto;max-width:min(300px,24vw)}
+.atil-shell .bar-robot span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.atil-shell .bar-trail .go-forward svg{transform:rotate(180deg)}
+.atil-shell .bar-trail::before,.atil-shell .bar-service::before{content:"";height:15px;width:1px;background:var(--line);margin-right:8px}
+.atil-shell .titlebar .bar-service{font-size:13px;gap:7px;font-weight:500;margin:0 5px;color:var(--muted)}
+.atil-shell .bar-service .dot{margin:0;width:7px;height:7px;box-shadow:none;background:var(--muted)}
+.atil-shell .bar-service .dot.live{background:var(--green)}
+.atil-shell .bar-space{flex:1;min-width:14px}
+.atil-shell .bar-search{display:flex;align-items:center;color:var(--muted)}
+.atil-shell .bar-search:hover,.atil-shell .bar-robot:hover,.atil-shell .bar-section:hover{background:var(--hover);color:var(--text)}
+.bar-search kbd,.studio-search kbd{font:italic 600 12px/1.5 StudioMaple,var(--mono);border:1px solid var(--control-border);border-radius:5px;padding:1px 6px;color:var(--muted)}
+.atil-shell .titlebar .window-controls{margin-left:5px}
+.atil-shell .titlebar .window-controls button{width:39px}
+.atil-shell .titlebar .window-controls svg{width:15px;height:15px}
+.atil-shell .titlebar .title-button.window-close:hover:not(:disabled){background:#ba343b;color:#fff}
+.atil-shell .titlebar .bar-menu{min-width:170px;padding:5px}
+.atil-shell .titlebar .bar-menu button{width:100%;display:flex;justify-content:flex-start;gap:10px;background:none;border:0}
+.atil-shell .titlebar .bar-menu button[aria-current]{color:var(--accent);background:var(--tint)}
+.atil-shell .titlebar .bar-menu button:hover{background:var(--hover)}
+body:has(.window-controls) .pending-backdrop{top:54px}
+.app.atil-shell .rail-slot{flex:none;position:relative;min-height:0;display:flex}
+.app.atil-shell .rail-slot.narrow{width:54px}
+.app.atil-shell .sidebar{
+ display:flex;flex:none;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ background:transparent;border:0;overflow:hidden;min-height:0;height:100%;padding:0;gap:0;
+}
+.app.atil-shell .rail-content{overflow:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;padding:14px 12px 12px}
+.app.atil-shell .sidebar .nav-caption{display:block;margin:0 0 8px;padding:0 10px;line-height:22px;font-size:12px;color:var(--muted);font-weight:450;white-space:nowrap;letter-spacing:.02em}
+.app.atil-shell #rail-library{overflow:hidden}
+.app.atil-shell #rail-library+.nav-caption{margin-top:16px}
+.app.atil-shell .sidebar nav{display:block;flex:none;margin:0;padding:0;width:100%}
+.app.atil-shell .sidebar .nav-item{
+ display:flex;flex:none;width:100%;height:36px;min-height:36px;padding:0 11px;justify-content:flex-start;
+ background:transparent;border:0;border-radius:8px;gap:10px;color:var(--text);margin:0 0 4px;white-space:nowrap;
+}
+.app.atil-shell .sidebar .nav-item>span:not(.navigation-selection){display:inline;font-size:var(--studio-body);font-weight:450;text-align:left}
+.app.atil-shell .sidebar .nav-item svg{width:18px;height:18px;margin:0;flex:none;color:inherit}
+.app.atil-shell .sidebar .nav-item[aria-current]{color:var(--accent)}
+.app.atil-shell .sidebar .nav-item[aria-current]>span:last-child{font-weight:600}
+.app.atil-shell .sidebar .nav-item>.navigation-selection{border-color:var(--panel-edge);background:var(--selection);box-shadow:0 1px 3px #31001304}
+.app.atil-shell .sidebar .nav-item:not([aria-current]):hover,.app.atil-shell .sidebar .rail-expand:hover{background:var(--hover)}
+.app.atil-shell .rail-manager{position:relative}
+.app.atil-shell .sidebar .rail-expand{position:absolute;right:4px;top:4px;display:grid;place-content:center;width:28px;height:28px;min-height:0;padding:0;background:transparent;border:0}
+.app.atil-shell .rail-expand span{display:flex}
+.app.atil-shell .rail-expand svg{width:13px;height:13px}
+.app.atil-shell #rail-library button{padding-left:18px;border-radius:6px;height:32px;min-height:32px;gap:9px;margin:1px 0}
+.app.atil-shell #rail-library button span{font-size:13px}
+.app.atil-shell #rail-library button svg{width:14px;height:14px;color:var(--muted)}
+.app.atil-shell .rail-footer{border-top:1px solid var(--line);padding:10px 12px 8px;flex:none}
+.app.atil-shell .sidebar.is-folded :is(.rail-content,.rail-footer){padding-inline:8px}
+.app.atil-shell .sidebar.is-folded .nav-item>span:not(.navigation-selection),.app.atil-shell .sidebar.is-folded .nav-caption{display:none}
+.app.atil-shell .sidebar.is-folded .nav-item{padding:0;width:38px;justify-content:center}
+.app.atil-shell .sidebar.is-folded nav{margin-top:14px}
+.app.atil-shell .sidebar.is-overlay{position:absolute;top:0;left:0;z-index:62;background:var(--surface);box-shadow:var(--float-shadow)}
+.atil-shell .rail-slot .rail-backdrop{position:fixed;inset:54px 0 0;width:100%;height:auto;border:none;border-radius:0;background:#1e101a35;z-index:61;cursor:default}
+.app.atil-shell.compact .sidebar .nav-item{height:32px;min-height:32px;margin-bottom:2px}
+.atil-shell .sidebar .atil-icon-ring,.bar-menu .atil-icon-ring,.studio-search .atil-icon-ring{display:none}
+:is(.atil-shell .sidebar,.bar-menu,.studio-search) .atil-icon-emblem path[transform]{transform:none}
+
+/* Keyboard command picker and jump targets share the same live directory */
+.studio-search{
+ margin:clamp(30px,14vh,150px) auto auto;padding:0;width:min(580px,calc(100vw - 32px));border-radius:16px;
+ color:var(--text);background:var(--surface);box-shadow:var(--float-shadow);border:1px solid var(--panel-edge);
+}
+.studio-search::backdrop{background:#211a213f;backdrop-filter:blur(4px)}
+.studio-search .studio-search-field{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.studio-search .studio-search-field input{font:500 16px var(--ui);border:none;background:none;flex:1;outline:none;min-width:0;padding:0;box-shadow:none;height:38px}
+.studio-search button{background:none;border:none;display:flex;align-items:center;padding:4px;gap:12px;font-size:14px}
+.studio-search [role=listbox]{overflow:auto;max-height:min(55vh,430px);padding:7px;overscroll-behavior:contain}
+.studio-search [role=option]{width:100%;justify-content:flex-start;text-align:left;padding:9px 12px}
+.studio-search [role=option]:hover{background:var(--hover)}
+.studio-search [role=option][aria-selected=true]{color:var(--accent);background:var(--tint)}
+.studio-search [role=option]>:is(small,span){text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.studio-search [role=option] span{flex-shrink:0;max-width:65%}
+.studio-search [role=option] svg{flex:none}
+.studio-search [role=option] small{color:var(--muted);margin-left:auto;font-size:12px}
+.studio-search p{font-size:14px;text-align:center;padding:18px;color:var(--muted)}
+.studio-search footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 18px;color:var(--muted);font-size:12px}
+@media(max-width:1150px){
+ .atil-shell .bar-search :is(span,kbd){display:none}
+ .atil-shell .titlebar .bar-robot{max-width:180px}
+}
+@media(max-width:945px){
+ .atil-shell .brand-mini strong,.atil-shell .bar-service span:last-child{display:none}
+ .atil-shell .titlebar .bar-service{gap:0}
+}
+@media(max-width:780px){
+ .atil-shell .titlebar .bar-trail .bar-section,.atil-shell .bar-service::before{display:none}
+ .app.atil-shell .titlebar{gap:1px;padding-left:9px}
+ .atil-shell .titlebar .bar-trail{margin-left:0}
+ .atil-shell .titlebar .window-controls button{width:34px}
+ .atil-shell .titlebar .window-controls{margin-left:0}
+}

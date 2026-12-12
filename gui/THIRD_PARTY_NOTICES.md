@@ -27,3 +27,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## 工作台字体
+
+工作台使用 SerialArm Studio 示例中随附的 Inter、IBM Plex Mono、Noto Sans CJK SC 子集和 Maple Mono 字体
+
+字体按 SIL Open Font License 1.1 分发，版权信息与许可全文随应用保存在 `fonts/OFL.txt`
