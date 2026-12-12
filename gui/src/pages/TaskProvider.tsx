@@ -20,13 +20,12 @@ export function resolveTaskProvider(task:RosTask,workspaces:Workspace[],interfac
  const workspace=available.find(item=>item.id===task.execution_workspace_id)||available.find(item=>item.id===inferredId)
  return {available,selected,providers,workspace,sourceCandidates}
 }
-type Props={client:ApiClient;task:RosTask;workspaces:Workspace[];interfaceWorkspaceIds?:string[];onChange:(value:Partial<RosTask>)=>void;onResolved?:(workspaceId:string|undefined)=>void;onConfigure?:(workspaceId:string,section:'environment'|'modules')=>void;open?:boolean;onOpenChange?:(open:boolean)=>void;disabled?:boolean}
+type Props={client:ApiClient;task:RosTask;workspaces:Workspace[];interfaceWorkspaceIds?:string[];onChange:(value:Partial<RosTask>)=>void;onResolved?:(workspaceId:string|undefined,summary:string)=>void;onConfigure?:(workspaceId:string,section:'environment'|'modules')=>void;open?:boolean;onOpenChange?:(open:boolean)=>void;disabled?:boolean}
 export default function TaskProvider({client,task,workspaces,interfaceWorkspaceIds,onChange,onResolved,onConfigure,open,onOpenChange,disabled=false}:Props){
  const {t}=useLocale(),[modules,setModules]=useState<Json[]>([]),[error,setError]=useState<unknown>(null),[loaded,setLoaded]=useState(false)
  const [environment,setEnvironment]=useState<Environment|null>(null),[environmentError,setEnvironmentError]=useState(false),[choosingWorkspace,setChoosingWorkspace]=useState(false),[choosingModules,setChoosingModules]=useState(false)
  useEffect(()=>{let alive=true;const controller=new AbortController();setLoaded(false);const load=()=>{void client.request<Json>('/deployment/modules','GET',undefined,controller.signal).then(value=>{if(alive){setModules(value.modules);setLoaded(true);setError(null)}}).catch(cause=>{if(alive&&!controller.signal.aborted){setLoaded(true);setError(cause)}})};load();window.addEventListener('agro:modules:changed',load);return()=>{alive=false;controller.abort();window.removeEventListener('agro:modules:changed',load)}},[client,task.workspace_ids?.join(',')])
  const {available,selected,providers,workspace,sourceCandidates}=resolveTaskProvider(task,workspaces,interfaceWorkspaceIds,modules)
- useEffect(()=>{onResolved?.(workspace?.id)},[workspace?.id,onResolved])
  useEffect(()=>{if(!disabled&&loaded&&!error&&!task.execution_workspace_id&&workspace&&sourceCandidates.length!==1)onChange({execution_workspace_id:workspace.id})},[disabled,loaded,error,workspace?.id,task.execution_workspace_id,sourceCandidates.length,onChange])
  useEffect(()=>{setChoosingWorkspace(false);setChoosingModules(false)},[task.id])
  useEffect(()=>{
@@ -40,6 +39,7 @@ export default function TaskProvider({client,task,workspaces,interfaceWorkspaceI
  const external=task.startup_policy==='external',missingSelection=(task.module_ids||[]).some(id=>!modules.some(module=>module.id===id&&available.some(workspace=>workspace.id===module.workspace_id)))
  const providerIssue=loaded&&!external&&(task.kind!=='compute'&&!selected.length&&providers.length!==1||missingSelection)
  const moduleSummary=!loaded?t('正在读取启动来源'):external?t('使用外部已启动的接口'):selected.length?selected.map(item=>item.name).join(' · '):providers.length===1?providers[0].name:task.kind==='compute'?t('不启动额外模块'):providers.length>1?t('请选择接口提供模块'):t('尚未配置接口提供模块')
+ useEffect(()=>{onResolved?.(workspace?.id,moduleSummary)},[workspace?.id,moduleSummary,onResolved])
  const environmentState=environmentReadiness(environment,runtimeEnvironment(environment))
  const environmentSummary=!workspace?t('请选择执行子系统'):environmentError?t('无法读取运行环境'):!environment?t('正在读取环境配置'):environmentState.problem?t(environmentState.problem):t(environmentState.loaded?'已配置运行环境':environmentState.checked?'检查通过，运行时自动加载':'已发现环境，运行时检查加载')
  const environmentGap=!!environment&&['missing_setup','missing_python','failed'].includes(environmentState.status)
