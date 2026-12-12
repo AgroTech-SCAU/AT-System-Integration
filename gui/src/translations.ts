@@ -1,4 +1,11 @@
 export const english: Record<string, string> = {
+  "上一个": "Previous",
+  "下一个": "Next",
+  "只看无图项": "Missing images only",
+  "下一处缺项": "Next missing",
+  "文件不可用": "File unavailable",
+  "整轮结果": "Entire run",
+  "清单已登记图像，文件不可用": "Image listed in the manifest but file unavailable",
   "事件回看": "Review events",
   "事件 {0} / {1}": "Event {0} / {1}",
   "最终结果": "Final result",

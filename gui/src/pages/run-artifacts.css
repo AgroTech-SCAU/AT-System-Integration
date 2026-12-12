@@ -46,3 +46,9 @@
  .artifact-browser{grid-template-columns:minmax(0,1fr)}
  .artifact-groups{max-height:180px}
 }
+.artifact-nav,.artifact-nav>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.artifact-nav{justify-content:space-between;border-top:1px solid var(--line);padding:10px 0 14px}
+.artifact-nav [role=status]{min-width:6ch;text-align:center;font-variant-numeric:tabular-nums}
+.artifact-nav [aria-pressed=true],.artifact-groups button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.artifact-groups{overscroll-behavior:contain}
+.artifact-image img{justify-self:center}

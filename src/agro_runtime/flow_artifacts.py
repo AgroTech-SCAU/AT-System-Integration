@@ -161,7 +161,8 @@ def flow_artifacts(root, session, operations, item_id=None):
                         fail('$.artifact', 'missing_artifact', '图片缺失、格式无效或超过 8 MiB')
                     return {'image': image}
                 items.append({'id': identity, 'label': label(item, 'name'), 'status': label(item, 'status'),
-                              'available': bool(image), 'metadata': _values(item, spec.get('metadata', {}))})
+                              'available': bool(image), 'image_declared': bool(item.get(spec['image'])),
+                              'metadata': _values(item, spec.get('metadata', {}))})
             groups.append({'label': label(group, 'name'), 'status': label(group, 'status'),
                            'message': str(group.get('message', ''))[:512], 'items': items})
         if item_id is None:
