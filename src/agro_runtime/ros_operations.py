@@ -60,14 +60,21 @@ class RosOperations:
         return json.loads(self.operations_json(task_id))
 
     def operations_json(self, task_id):
+        # Direct actions are owned by the session, tree actions by their task run.
+        # Keep the original task_run_id and order across both for replay and recovery.
+        owners = [task_id]
+        if task_id.startswith('session_') and self.tasks is not None:
+            owners.extend(self.tasks.store.controlled_runs(task_id))
         rows = self.store.db.execute("""
             SELECT json_set(json_extract(body,'$.snapshot'),
                 '$.previous_session', json(CASE WHEN json_extract(body,'$.executor_session')=? THEN 'false' ELSE 'true' END),
-                '$.task_run_id', ?, '$.node_id', json_extract(body,'$.node_id'),
+                '$.task_run_id', json_extract(body,'$.task_run_id'), '$.node_id', json_extract(body,'$.node_id'),
                 '$.capability_id', 'ros.' || json_extract(body,'$.ros_task_id'),
                 '$.input', json_extract(body,'$.input'), '$.parameters', json('{}'))
-            FROM documents WHERE kind='ros_operation' AND json_extract(body,'$.task_run_id')=? ORDER BY rowid
-            """, (self.ros_tasks.environments.session_id, task_id, task_id))
+            FROM documents WHERE kind='ros_operation'
+                AND json_extract(body,'$.task_run_id') IN (SELECT value FROM json_each(?))
+            ORDER BY rowid
+            """, (self.ros_tasks.environments.session_id, json.dumps(owners)))
         return '[' + ','.join(row[0] for row in rows) + ']'
 
     def _update(self, identity, **changes):

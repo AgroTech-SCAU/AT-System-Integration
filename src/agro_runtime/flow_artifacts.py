@@ -77,19 +77,23 @@ def _values(record, mapping):
 
 def _reference(operations):
     # Failed commands retain their response even when their ordinary outputs are empty
-    run_id = None
+    run_ids = set()
+    manifest_run = None
     for operation in operations:
         response = (operation.get('result') or {}).get('extensions', {}).get('response') or {}
         if not isinstance(response, dict) or not response.get('run_id'):
             continue
-        run_id = run_id or response['run_id']
+        run_id = response['run_id']
+        run_ids.add(run_id if isinstance(run_id, str) else None)
         if response.get('manifest'):
             if (not isinstance(run_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', run_id)
-                    or response['run_id'] != run_id or not isinstance(response['manifest'], str)
+                    or not isinstance(response['manifest'], str)
                     or Path(response['manifest']).parts[-2:] != (run_id, 'manifest.yaml')):
                 raise ValueError('run mismatch')
-            return run_id
-    return None
+            manifest_run = run_id
+    if manifest_run and len(run_ids) != 1:
+        raise ValueError('run mismatch')
+    return manifest_run
 
 
 def _rows(obj, key, limit):
