@@ -1,7 +1,7 @@
-import ProfileResources from './ProfileResources'
+import ProfileResources, {ProjectPath} from './ProfileResources'
 import {requestNavigation, reportError} from '../components/StudioDialogs'
 import {AnimatePresence, motion} from 'motion/react'
-import {springs, fade} from '../motion'
+import {springs, fade, isComposingKey, useStudioReduced} from '../motion'
 import {useLocale} from '../locale'
 import {useEffect, useRef, useState} from 'react'
 import type {ApiClient} from '../api'
@@ -41,6 +41,8 @@ function downloadJson(project: ProjectBundle) {
 export default function RobotLibrary({client, directory, onRefresh, onReconnect, onNavigate, onClose, onBusyChange, initialSection = 'manage'}: Props) {
  const {t}=useLocale()
 
+    const reduced=useStudioReduced()
+    const returnControl=useRef<string|null>(null)
     const [section, setSection] = useState<Section | 'rename' | 'delete'>(initialSection)
     const [name, setName] = useState(''), [storagePath,setStoragePath] = useState(''), [openPath,setOpenPath] = useState('')
     const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [failed, setFailed] = useState(false)
@@ -59,7 +61,13 @@ export default function RobotLibrary({client, directory, onRefresh, onReconnect,
     useEffect(() => {setSection(initialSection)}, [initialSection])
     useEffect(() => {onBusyChange?.(busy)}, [busy, onBusyChange])
     useEffect(() => {
-        const frame = requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('input[data-initial-focus]')?.focus())
+        const frame = requestAnimationFrame(() => {
+            const selector=section==='manage'?returnControl.current:null
+            const origin=selector?root.current?.querySelector<HTMLElement>(selector):null
+            const field=origin&&!origin.matches(':disabled')?origin:root.current?.querySelector<HTMLElement>('[data-initial-focus]')
+            field?.focus()
+            if(section==='manage')returnControl.current=null
+        })
         return () => cancelAnimationFrame(frame)
     }, [section, target?.id])
     useEffect(() => {
@@ -69,6 +77,11 @@ export default function RobotLibrary({client, directory, onRefresh, onReconnect,
 
     function changeSection(next: typeof section) {
         if (busy) return
+        if(section==='manage'){
+            const row=menu?.robot.id
+            returnControl.current=row?'[data-robot-id="'+CSS.escape(row)+'"] .robot-row-more':
+                next==='create'?'.robot-manager-toolbar .primary':'.robot-manager-toolbar .robot-open-directory'
+        }
         setSection(next); setMessage(''); setFailed(false); setMenu(null)
     }
     async function perform(work: () => Promise<void>, progress: string) {
@@ -176,7 +189,14 @@ export default function RobotLibrary({client, directory, onRefresh, onReconnect,
     }
 
     return <div className="robot-manager" ref={root} aria-busy={busy} onKeyDown={event => {
-        if (event.key !== 'Escape') return
+        if (event.key !== 'Escape'||isComposingKey(event)||event.defaultPrevented) return
+        const opened=event.target instanceof Element?event.target.closest('.profile-resources .disclosure-card.is-open,.profile-resources.is-open'):null
+        if(opened){
+            event.preventDefault()
+            event.stopPropagation()
+            opened.querySelector<HTMLButtonElement>(':scope > header .disclosure-card-toggle')?.click()
+            return
+        }
         if (busy || section !== 'manage') {event.preventDefault(); event.stopPropagation(); if (!busy) changeSection('manage')}
     }}>
         <header className="robot-manager-heading">
@@ -184,21 +204,22 @@ export default function RobotLibrary({client, directory, onRefresh, onReconnect,
             {onClose && <button className="robot-manager-close" aria-label={t("关闭机器人管理")} disabled={busy} onClick={onClose}><Icon name="x"/></button>}
         </header>
         {!client && <div className="library-connection-note"><Icon name="plug"/><span>{window.agroDesktop ? t("本机服务连接失败，请重试") : t("请先在设置中连接会话")}</span>{window.agroDesktop && <button onClick={() => void onReconnect()} disabled={busy}>{t("重新连接")}</button>}</div>}
-        <motion.div key={section} className="robot-manager-body" initial={{opacity:0,x:section==='manage'?-8:8}} animate={{opacity:1,x:0}} transition={springs.panel}>
+        <motion.div key={section} className="robot-manager-body" initial={reduced?false:{opacity:0,x:section==='manage'?-6:6}}
+            animate={{opacity:1,x:0}} transition={reduced?{duration:0}:{...springs.quick,opacity:fade}}>
         {section === 'manage' ? <>
             <div className="robot-manager-toolbar">
                 <div className="robot-manager-search"><Icon name="search"/><input data-initial-focus aria-label={t("搜索机器人")} placeholder={t("搜索机器人")} value={query} onChange={event => setQuery(event.target.value)}/>{query && <button aria-label={t("清空搜索")} onClick={() => setQuery('')}><Icon name="x"/></button>}</div>
-                <button disabled={busy} onClick={() => changeSection('import')}><Icon name="import"/>{t("打开工程")}</button>
+                <button className="robot-open-directory" disabled={busy} onClick={() => changeSection('import')}><Icon name="import"/>{t("打开工程")}</button>
                 <button className="primary" disabled={locked} onClick={() => changeSection('create')}><Icon name="plus"/>{t("新建机器人")}</button>
             </div>
             <ul className="robot-manager-list" aria-label={t("我的机器人")}>{filtered.map(robot => {
                 const current = robot.id === directory?.selected_id
                 const duplicate = systems.some(other => other.id !== robot.id && other.name === robot.name)
-                return <motion.li layout="position" initial={{opacity:0,y:4}} animate={{opacity:1,y:0}} transition={springs.spatial} key={robot.id} data-robot-id={robot.id} className={`robot-manager-row${current ? ' is-current' : ''}${highlight === robot.id ? ' is-highlighted' : ''}`}>
+                return <motion.li layout={reduced?false:'position'} initial={false} transition={springs.spatial} key={robot.id} data-robot-id={robot.id} className={`robot-manager-row${current ? ' is-current' : ''}${highlight === robot.id ? ' is-highlighted' : ''}`}>
                     <button className="robot-row-open" aria-label={current ? t("打开当前机器人 {0}", {0: robot.name}) : t("切换至 {0}", {0: robot.name})} title={robot.profile_error||(!current && switchReason ? t(switchReason) : robot.name)}
                         disabled={locked || !!robot.profile_error || (!current && !!switchReason)} onClick={() => void enter(robot)}>
                         <span className="robot-row-avatar"><Icon name="association"/></span>
-                        <span className="robot-row-description"><strong>{robot.name}</strong><small>{robot.connection ? `Domain ${robot.connection.domain_id} · ${robot.connection.namespace}` : t("尚未设置 ROS 连接")}{robot.storage_path && <span className="robot-row-identity"> · {robot.storage_path}</span>}{duplicate && <span className="robot-row-identity"> · {robot.id.slice(-6)}</span>}</small></span>
+                        <span className="robot-row-description"><strong>{robot.name}</strong><small>{robot.connection ? `Domain ${robot.connection.domain_id} · ${robot.connection.namespace}` : t("尚未设置 ROS 连接")}{robot.storage_path && <><span aria-hidden="true">·</span><ProjectPath path={robot.storage_path}/></>}{duplicate && <span className="robot-row-identity"> · {robot.id.slice(-6)}</span>}</small></span>
                         {robot.profile_error?<span className="robot-switch-label" style={{color:'var(--red)'}}>{t('工程无法读取')}</span>:current ? <span className="robot-current-badge"><span/>{t("使用中")}</span> : <span className="robot-switch-label">{t("切换")}<Icon name="chevron-right"/></span>}
                     </button>
                     <button className="robot-row-more" aria-label={t("{0}的更多操作", {0: robot.name})} aria-haspopup="menu" aria-expanded={menu?.robot.id === robot.id} disabled={locked}
@@ -210,7 +231,7 @@ export default function RobotLibrary({client, directory, onRefresh, onReconnect,
             {switchReason && systems.some(robot => robot.id !== directory?.selected_id) && <p className="robot-switch-note"><Icon name="info"/>{t(switchReason)}</p>}
         </> : section === 'create' ? <form className="robot-manager-form" onSubmit={event => {event.preventDefault(); void create()}}>
             <fieldset disabled={locked}><label className="field robot-manager-name"><span>{t("机器人名称")}</span><input data-initial-focus value={name} onChange={event => setName(event.target.value)} maxLength={60} placeholder={t("机器人名称")} required/></label>
-                <label className="field"><span>{t("机器人存储位置")}</span><input required value={storagePath} onChange={e=>setStoragePath(e.target.value)} placeholder="/path/to/robot-profile"/>{window.agroDesktop&&<button type="button" onClick={async()=>{const path=await window.agroDesktop!.chooseInterfaceFolder();if(path)setStoragePath(path)}}>{t("选择文件夹")}</button>}</label><p className="robot-form-hint">{t("任务、流程和工程资源保存在此目录，新建工程请选择空目录")}</p>
+                <div className="robot-import-directory"><label htmlFor="robot-create-path">{t("机器人存储位置")}</label><div className="robot-import-path"><input id="robot-create-path" required value={storagePath} onChange={e=>setStoragePath(e.target.value)} placeholder="/path/to/robot-profile"/>{window.agroDesktop&&<button type="button" onClick={async()=>{const path=await window.agroDesktop!.chooseInterfaceFolder();if(path)setStoragePath(path)}}><Icon name="import"/>{t("选择文件夹")}</button>}</div></div><p className="robot-form-hint">{t("任务、流程和工程资源保存在此目录，新建工程请选择空目录")}</p>
                 <footer><button type="button" onClick={() => changeSection('manage')}>{t("取消")}</button><button className="primary" type="submit" disabled={!name.trim() || !storagePath.trim() || busy}>{t("创建机器人")}</button></footer>
             </fieldset>
         </form> : section === 'import' ? <div className="robot-manager-form robot-import-form">

@@ -3,7 +3,7 @@ import StudioSearch from './components/StudioSearch'
 import {useWorkspaceHistory} from './useWorkspaceHistory'
 import {DialogHost, requestNavigation, reportError} from './components/StudioDialogs'
 import {AnimatePresence, LayoutGroup, motion} from 'motion/react'
-import {springs, fade, PresenceLayer, isComposingKey, useContentArrival} from './motion'
+import {springs, fade, PresenceLayer, isComposingKey, useContentArrival, useStudioReduced} from './motion'
 import {LocaleProvider, translator} from './locale'
 import { useEffect, useRef, useState, useId, useMemo, type FormEvent } from 'react'
 import { ApiClient, ApiError } from './api'
@@ -30,6 +30,8 @@ export default function App() {
   const [settings, setSettings] = useState(loadSettings)
   const t=useMemo(()=>translator(settings.language),[settings.language])
   const motionScope=useId()
+  const reduced=useStudioReduced()
+  const projectTrigger=useRef<HTMLElement|null>(null)
   const {workspace,enter,epoch:navigationEpoch,canBack,canForward}=useWorkspaceHistory()
   const rail=useRail()
   const [search,setSearch]=useState(false)
@@ -212,7 +214,11 @@ export default function App() {
     window.addEventListener('agro:studio:locate',locate)
     return()=>{navigationEpoch.current++;window.removeEventListener('agro:studio:locate',locate)}
   },[selectedRobot?.id,workspace])
-  function openRobotManager(section:'create'|'manage'|'import'='manage'){setProjectSection(section);setProjectPicker(true)}
+  function openRobotManager(section:'create'|'manage'|'import'='manage'){
+    projectTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null
+    setProjectSection(section)
+    setProjectPicker(true)
+  }
   useEffect(()=>{
     if(!projectPicker||!client)return
     void reloadRobots(client)
@@ -221,21 +227,24 @@ export default function App() {
   },[projectPicker,client])
   useEffect(()=>{
     if(!projectPicker)return
-    const previous=document.activeElement as HTMLElement|null
-    const frame=requestAnimationFrame(()=>projectSheet.current?.querySelector<HTMLElement>('[data-initial-focus]')?.focus())
+    const previous=projectTrigger.current
     const key=(event:KeyboardEvent)=>{
-      if(event.defaultPrevented||isComposingKey(event))return
+      if(event.defaultPrevented||isComposingKey(event)||document.querySelector('dialog[open]'))return
       if(event.key==='Escape'){event.preventDefault();if(!projectBusy.current)setProjectPicker(false)}
       if(event.key==='Tab'){
-        const elements=Array.from(projectSheet.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')||[]).filter(element=>element.tabIndex>=0&&element.getClientRects().length)
+        const elements=Array.from(projectSheet.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')||[]).filter(element=>element.tabIndex>=0&&!element.closest('[hidden],[inert]')&&element.getClientRects().length)
         const first=elements[0],last=elements.at(-1)
         if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
         else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
       }
     }
     window.addEventListener('keydown',key)
-    return()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',key);if(previous?.isConnected)previous.focus()}
-  },[projectPicker,projectSection])
+    return()=>{
+      window.removeEventListener('keydown',key)
+      const target=previous?.isConnected&&previous!==document.body&&!previous.closest('[inert],[hidden]')?previous:document.querySelector<HTMLElement>('.bar-robot')
+      target?.focus({preventScroll:true})
+    }
+  },[projectPicker])
 
   function openSearch(){
     if(projectPicker||pending||document.querySelector('dialog[open]'))return
@@ -324,7 +333,15 @@ export default function App() {
         </section>
       </div>
     </div>
-    <AnimatePresence>{projectPicker&&<PresenceLayer initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0,pointerEvents:'none'}} transition={fade} className="project-sheet-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!projectBusy.current)setProjectPicker(false)}}><motion.section ref={projectSheet} layout initial={{opacity:0,y:10,scale:.985}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:6,scale:.99}} transition={springs.panel} className="project-sheet" role="dialog" aria-modal="true" aria-label={t("机器人管理")}><RobotLibrary initialSection={projectSection} client={client} directory={robotDirectory} onRefresh={refreshProjects} onReconnect={reconnectLocal} onBusyChange={value=>{projectBusy.current=value}} onClose={()=>{if(!projectBusy.current)setProjectPicker(false)}} onNavigate={next=>{setProjectPicker(false);navigate(next)}}/></motion.section></PresenceLayer>}</AnimatePresence>
+    <AnimatePresence>{projectPicker&&<PresenceLayer initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0,pointerEvents:'none'}}
+      transition={reduced?{duration:0}:fade} className="project-sheet-backdrop"
+      onMouseDown={event=>{if(event.target===event.currentTarget&&!projectBusy.current)setProjectPicker(false)}}>
+      <motion.section ref={projectSheet} layout={reduced?false:'position'}
+        initial={reduced?false:{opacity:0,y:8,scale:.985}} animate={{opacity:1,y:0,scale:1}}
+        exit={{opacity:0,y:reduced?0:4,scale:reduced?1:.99,transition:reduced?{duration:0}:fade}}
+        transition={reduced?{duration:0}:{...springs.panel,opacity:fade}} className="project-sheet"
+        role="dialog" aria-modal="true" aria-label={t("机器人管理")}>
+        <RobotLibrary initialSection={projectSection} client={client} directory={robotDirectory} onRefresh={refreshProjects} onReconnect={reconnectLocal} onBusyChange={value=>{projectBusy.current=value}} onClose={()=>{if(!projectBusy.current)setProjectPicker(false)}} onNavigate={next=>{setProjectPicker(false);navigate(next)}}/></motion.section></PresenceLayer>}</AnimatePresence>
     <PendingDialog open={pending} text={text} error={error ? text[error] : undefined} onClose={() => setPending(false)} actions={<span className="muted">{text.futureActions}</span>} />
 
     {search&&<StudioSearch key={selectedRobot?.id} client={client} robotId={selectedRobot?.id} text={text} onClose={()=>setSearch(false)} navigate={navigate} manage={openRobotManager}/>}

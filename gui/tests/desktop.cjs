@@ -29,7 +29,7 @@ const dist=process.env.AGRO_GUI_DIST
 app.setPath('userData',process.env.TEST_FOLDER)
 app.disableHardwareAcceleration()
 
-const robot={id:'robot_test',name:'演示机械臂',content:{}}
+const robot={id:'robot_test',name:'演示机械臂',content:{},storage_path:'/demo/workspaces/integration/demo-arm-simulation'}
 const workspace={id:'workbench',name:'工位控制',mode:'source',path:'/demo',icon:'arm',interface_count:1,available_count:1,pending_count:0,conflicts_with:[],diagnostics:[],used_by:0}
 const ros_type='demo/action/Position'
 const declaration={kind:'action',role:'server',ros_type,name:'/move',node:'arm',status:'resolved',source:'move.py',configuration:[],line:5}
@@ -69,6 +69,7 @@ function fixture(path,body){
  }
  return {
   '/system/status':{state:'STOPPED'},'/packages':{packages:[]},'/control/status':{},'/tasks':{tasks:[]},
+  '/robot-profiles/robot_test/dependencies':{storage_path:robot.storage_path,references:[]},
   '/robot-systems':{systems:[robot],selected_id:robot.id,active:false},
   '/ros/connection':{domain_id:95,namespace:'/'},'/ros/tasks':{tasks:[]},'/ros/task-uses':{uses:{}},'/ros/resources':{resources:[]},
   '/ros/interface-workspaces':{workspaces:[workspace],default_workspace_ids:[workspace.id],foundation:{path:'/demo',candidates:[],status:'ready'}},
@@ -141,6 +142,32 @@ async function test(){
   assert.equal(await js('document.querySelector(".iw-workspaces img").offsetWidth'),28)
   assert.match(await js('document.querySelector(".iw-provider-check").innerText'),/服务端 1/)
   await shot('workspace')
+  await click('.bar-robot')
+  await until('document.querySelector(".profile-resources")?.innerText.includes("路径已就绪")')
+  for(const [width,height] of [[1074,774],[640,480]]){
+   win.setContentSize(width,height)
+   await until('innerWidth==='+width)
+   await js('document.fonts.ready.then(()=>true)')
+   const layout=await js(`(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect()
+    const dialog=rect('.project-sheet'),bar=rect('.robot-manager-toolbar'),res=rect('.profile-resources')
+    const font=s=>parseFloat(getComputedStyle(document.querySelector(s)).fontSize)
+    return {space:Math.min(res.left-dialog.left,dialog.right-res.right,dialog.bottom-res.bottom),
+     offset:Math.max(Math.abs(bar.left-res.left),Math.abs(bar.right-res.right)),
+     title:font('.robot-row-description strong'),body:font('.robot-row-description small')}
+   })()`)
+   assert(layout.space>=12&&layout.offset<2&&layout.title>=15&&layout.body>=13,JSON.stringify(layout))
+  }
+  await click('.profile-resources .disclosure-card-toggle')
+  await until('document.querySelector(".profile-resources.is-open")')
+  await js('document.querySelector(".profile-resources .disclosure-card-toggle").focus()')
+  press('Escape')
+  await until('!document.querySelector(".profile-resources.is-open")')
+  assert(await js('document.activeElement.matches(".profile-resources .disclosure-card-toggle")'))
+  press('Escape')
+  await until('!document.querySelector(".project-sheet")')
+  win.setContentSize(1300,900)
+  await until('innerWidth===1300')
   press('K',['control'])
   await until('document.activeElement.matches(".studio-search input")')
   await page.insertText('搬运')

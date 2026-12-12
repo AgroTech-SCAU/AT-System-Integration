@@ -118,14 +118,14 @@
   & .disclosure-card-heading{gap:8px}
   & .disclosure-card-toggle{padding:14px 5px;gap:9px;border-radius:6px}
   & .disclosure-card-chevron{color:var(--accent)}
-  & .disclosure-card-title{font-size:14px;line-height:1.45}
-  & .disclosure-card-count{border:0;background:none;color:var(--muted);padding:0;min-width:auto;font-size:12px}
+  & .disclosure-card-title{font-size:var(--studio-body);line-height:1.45}
+  & .disclosure-card-count{border:0;background:none;color:var(--muted);padding:0;min-width:auto;font-size:var(--studio-small)}
   & .disclosure-card-label{gap:3px}
-  & .disclosure-card-summary{font-size:12px;line-height:1.55}
+  & .disclosure-card-summary{font-size:var(--studio-small);line-height:1.55}
   & .disclosure-card-content{padding:4px 5px 18px;border:0}
   & .disclosure-card-actions{padding-right:4px}
   & :is(input,textarea,select,.ros-select-trigger):not([type=checkbox],[type=radio]){
-    background:var(--wash,var(--card));border-radius:6px;font-size:13px
+    background:var(--wash,var(--card));border-radius:6px;font-size:14px
   }
   & :is(input,select,.ros-select-trigger):not([type=checkbox],[type=radio]){min-height:34px}
   & .ros-search{margin-inline:0;background:var(--wash,var(--card));border-radius:7px;min-height:35px}
@@ -140,7 +140,7 @@
   & .ros-save-state{padding-inline:4px}
   & .ros-browser{background:none;padding:12px}
   & .ros-browser-title{padding:2px 2px 11px}
-  & .ros-browser-title strong{font-size:14px}
+  & .ros-browser-title strong{font-size:var(--studio-body)}
   & .ros-task-row{background:transparent;margin:3px 0;border:none;min-height:42px}
   & .ros-task-row.list-card:not(.selected):hover{background:var(--hover)}
   & .ros-task-row.selected{background:none;box-shadow:none;color:var(--accent)}
@@ -153,26 +153,26 @@
   & .ros-editor-inner .ros-form-fields :is([data-task-section=interfaces],[data-task-section=message],[data-task-section=ports])>.disclosure-card:first-child{border-top:0}
   & .ros-sources>.disclosure-card-heading .disclosure-card-toggle{padding-block:10px}
   & .ros-detail-tabs{margin:5px 0 0;gap:24px}
-  & .ros-detail-tabs .ros-tab-label{font-size:13px}
+  & .ros-detail-tabs .ros-tab-label{font-size:14px}
   & .ros-detail-tabs [aria-selected=true] .ros-tab-label{color:var(--accent);font-weight:600}
   & [data-task-section=message]>.disclosure-card>.disclosure-card-heading .disclosure-card-title{font-size:16px}
-  & [data-task-section=message]>.disclosure-card>.disclosure-card-heading .disclosure-card-summary{font:12px/1.6 var(--mono,monospace)}
-  & .schema-message-form,& .schema-group-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,178px),1fr));gap:18px 22px;margin:6px 0 20px}
+  & [data-task-section=message]>.disclosure-card>.disclosure-card-heading .disclosure-card-summary{font:13px/1.6 var(--mono,monospace)}
+  & .schema-message-form,& .schema-group-fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,186px),1fr));gap:18px 22px;margin:6px 0 20px}
   & .schema-group{grid-column:1/-1;border:0;border-radius:0;border-top:1px solid var(--line);background:none}
   & .ros-schema-source{white-space:normal;overflow-wrap:anywhere;font:inherit;color:inherit}
-  & .schema-field>label>span{justify-content:flex-start;color:var(--text);gap:6px;flex-wrap:wrap;font-size:13px}
-  & .schema-field>label small{font:12px/1.45 var(--mono,monospace);color:var(--muted)}
-  & .schema-field>label :is(input,button){font:14px/1.5 var(--mono,monospace)}
+  & .schema-field>label>span{justify-content:flex-start;color:var(--text);gap:6px;flex-wrap:wrap;font-size:14px}
+  & .schema-field>label small{font:13px/1.45 var(--mono,monospace);color:var(--muted)}
+  & .schema-field>label :is(input,button){font:var(--studio-body)/1.5 var(--mono,monospace)}
   & .schema-field[data-edited]>label :is(input,button):not([aria-invalid=true]){background:var(--tint);border-color:var(--accent);color:var(--accent)}
   & .schema-field[data-edited]>label>span::after{content:"";width:5px;height:5px;background:var(--accent);border-radius:50%}
-  & .schema-field .ros-expose-port{font-size:11px;color:var(--muted);margin-top:4px}
+  & .schema-field .ros-expose-port{font-size:var(--studio-small);color:var(--muted);margin-top:4px}
   & .schema-field .ros-expose-port:hover{color:var(--accent)}
   & .schema-note-editor:not(:has(input)){display:inline-block;margin:0 0 0 12px}
   & .ros-inspector{background:var(--wash,var(--subtle));border:1px solid var(--panel-edge,var(--line));border-radius:13px;padding:2px 13px 16px;margin:12px 12px 12px 0}
   & .ros-inspector .ros-form-fields>.disclosure-card{border-radius:0;margin:0}
-  & .ros-inspector .disclosure-card-title{font-size:13px}
+  & .ros-inspector .disclosure-card-title{font-size:14px}
   & .ros-inspector .disclosure-card-toggle{padding:15px 1px;gap:7px}
-  & .ros-inspector .disclosure-card-summary{font-size:12px}
+  & .ros-inspector .disclosure-card-summary{font-size:var(--studio-small)}
   & .ros-status{background:none;padding-inline:20px}
   &[data-narrow] .ros-toolbar{padding:8px 12px}
   &[data-narrow] .ros-document-title strong{font-size:17px}

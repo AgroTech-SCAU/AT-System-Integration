@@ -28,16 +28,16 @@
 }
 :root{
  --mono:StudioPlex,StudioHan,monospace;
- --studio-body:14px;--studio-small:12px;--studio-heading:17px;
+ --studio-body:15px;--studio-small:13px;--studio-heading:18px;
  --ui:StudioLatin,StudioHan,"PingFang SC","Microsoft YaHei",sans-serif;
- font-family:var(--ui);
+ font-family:var(--ui);font-size:var(--studio-body);
 }
 .app.atil-shell{
  background:radial-gradient(ellipse 65% 74% at 18% 18%,var(--rose),color-mix(in srgb,var(--rose) 72%,transparent) 31%,transparent),
   radial-gradient(ellipse 72% 86% at 88% 77%,var(--amber),color-mix(in srgb,var(--amber) 67%,transparent) 33%,transparent),
   linear-gradient(140deg,var(--bg),var(--canvas) 52%,var(--bg));
 }
-.app.atil-shell.compact{--studio-body:13px;--studio-heading:16px}
+.app.atil-shell.compact{--studio-body:14px;--studio-heading:17px;font-size:var(--studio-body)}
 .app.atil-shell :is(.shell,.content-wrap,.content,.page,.studio-workspace){background:transparent}
 .app.atil-shell .shell{flex-direction:row}
 .atil-shell :is(button,input,textarea,select,.file-button){font-family:inherit}
@@ -62,10 +62,10 @@
  height:54px;padding:0 0 0 16px;gap:4px;white-space:nowrap;
  background:color-mix(in srgb,var(--card) 16%,transparent);border-color:var(--panel-edge);
 }
-.app.atil-shell .titlebar button{flex:none;font-size:13px;min-height:30px}
+.app.atil-shell .titlebar button{flex:none;font-size:14px;min-height:30px}
 .atil-shell .brand-mini{padding:0 6px 0 0;gap:10px;flex:none}
 .atil-shell .brand-mini>.association-icon{width:32px;height:32px}
-.atil-shell .brand-mini strong{font:italic 600 15px/1.4 StudioMaple,var(--ui);letter-spacing:-.3px}
+.atil-shell .brand-mini strong{font:italic 600 16px/1.4 StudioMaple,var(--ui);letter-spacing:-.3px}
 .atil-shell .titlebar .title-button{width:34px;display:flex;align-items:center;justify-content:center;border:0;color:var(--muted);background:transparent}
 .atil-shell .titlebar .title-button:hover:not(:disabled){background:var(--hover);color:var(--text)}
 .atil-shell .titlebar :is(.rail-toggle,.bar-trail button,.bar-robot,.bar-search){height:32px;border-radius:7px;background:none;border:0;padding:0 8px;gap:7px}
@@ -75,11 +75,11 @@
 .atil-shell .titlebar .bar-trail button{width:29px}
 .atil-shell .titlebar .bar-trail .bar-section{font-weight:550;width:auto}
 .atil-shell .titlebar :is(.bar-robot,.bar-section)>svg{width:13px;height:13px;flex:none}
-.atil-shell .titlebar .bar-robot{font-weight:550;font-size:14px;min-width:76px;flex:0 1 auto;max-width:min(300px,24vw)}
+.atil-shell .titlebar .bar-robot{font-weight:550;font-size:var(--studio-body);min-width:76px;flex:0 1 auto;max-width:min(300px,24vw)}
 .atil-shell .bar-robot span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .atil-shell .bar-trail .go-forward svg{transform:rotate(180deg)}
 .atil-shell .bar-trail::before,.atil-shell .bar-service::before{content:"";height:15px;width:1px;background:var(--line);margin-right:8px}
-.atil-shell .titlebar .bar-service{font-size:13px;gap:7px;font-weight:500;margin:0 5px;color:var(--muted)}
+.atil-shell .titlebar .bar-service{font-size:14px;gap:7px;font-weight:500;margin:0 5px;color:var(--muted)}
 .atil-shell .bar-service .dot{margin:0;width:7px;height:7px;box-shadow:none;background:var(--muted)}
 .atil-shell .bar-service .dot.live{background:var(--green)}
 .atil-shell .bar-space{flex:1;min-width:14px}
@@ -102,7 +102,7 @@ body:has(.window-controls) .pending-backdrop{top:54px}
  background:transparent;border:0;overflow:hidden;min-height:0;height:100%;padding:0;gap:0;
 }
 .app.atil-shell .rail-content{overflow:auto;overflow-x:hidden;flex:1 1 auto;min-height:0;padding:14px 12px 12px}
-.app.atil-shell .sidebar .nav-caption{display:block;margin:0 0 8px;padding:0 10px;line-height:22px;font-size:12px;color:var(--muted);font-weight:450;white-space:nowrap;letter-spacing:.02em}
+.app.atil-shell .sidebar .nav-caption{display:block;margin:0 0 8px;padding:0 10px;line-height:22px;font-size:var(--studio-small);color:var(--muted);font-weight:450;white-space:nowrap;letter-spacing:.02em}
 .app.atil-shell #rail-library{overflow:hidden}
 .app.atil-shell #rail-library+.nav-caption{margin-top:16px}
 .app.atil-shell .sidebar nav{display:block;flex:none;margin:0;padding:0;width:100%}
@@ -121,7 +121,7 @@ body:has(.window-controls) .pending-backdrop{top:54px}
 .app.atil-shell .rail-expand span{display:flex}
 .app.atil-shell .rail-expand svg{width:13px;height:13px}
 .app.atil-shell #rail-library button{padding-left:18px;border-radius:6px;height:32px;min-height:32px;gap:9px;margin:1px 0}
-.app.atil-shell #rail-library button span{font-size:13px}
+.app.atil-shell #rail-library button span{font-size:14px}
 .app.atil-shell #rail-library button svg{width:14px;height:14px;color:var(--muted)}
 .app.atil-shell .rail-footer{border-top:1px solid var(--line);padding:10px 12px 8px;flex:none}
 .app.atil-shell .sidebar.is-folded :is(.rail-content,.rail-footer){padding-inline:8px}
@@ -142,7 +142,7 @@ body:has(.window-controls) .pending-backdrop{top:54px}
 .studio-search::backdrop{background:#211a213f;backdrop-filter:blur(4px)}
 .studio-search .studio-search-field{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line)}
 .studio-search .studio-search-field input{font:500 16px var(--ui);border:none;background:none;flex:1;outline:none;min-width:0;padding:0;box-shadow:none;height:38px}
-.studio-search button{background:none;border:none;display:flex;align-items:center;padding:4px;gap:12px;font-size:14px}
+.studio-search button{background:none;border:none;display:flex;align-items:center;padding:4px;gap:12px;font-size:var(--studio-body)}
 .studio-search [role=listbox]{overflow:auto;max-height:min(55vh,430px);padding:7px;overscroll-behavior:contain}
 .studio-search [role=option]{width:100%;justify-content:flex-start;text-align:left;padding:9px 12px}
 .studio-search [role=option]:hover{background:var(--hover)}
@@ -150,9 +150,9 @@ body:has(.window-controls) .pending-backdrop{top:54px}
 .studio-search [role=option]>:is(small,span){text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .studio-search [role=option] span{flex-shrink:0;max-width:65%}
 .studio-search [role=option] svg{flex:none}
-.studio-search [role=option] small{color:var(--muted);margin-left:auto;font-size:12px}
+.studio-search [role=option] small{color:var(--muted);margin-left:auto;font-size:var(--studio-small)}
 .studio-search p{font-size:14px;text-align:center;padding:18px;color:var(--muted)}
-.studio-search footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 18px;color:var(--muted);font-size:12px}
+.studio-search footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 18px;color:var(--muted);font-size:var(--studio-small)}
 @media(max-width:1150px){
  .atil-shell .bar-search :is(span,kbd){display:none}
  .atil-shell .titlebar .bar-robot{max-width:180px}
