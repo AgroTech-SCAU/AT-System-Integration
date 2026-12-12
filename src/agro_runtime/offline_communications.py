@@ -377,6 +377,16 @@ def _xml_launch(text, packages, supplied):
     return nodes, [{'name': name, 'default': default, 'value': supplied.get(name, default)} for name, default in defaults.items()]
 
 
+def _python_script(path):
+    """ROS install(PROGRAMS) scripts often have a shebang and no suffix."""
+    if not path.is_file():
+        return False
+    with path.open('rb') as stream:
+        first = stream.readline(256)
+    return bool(re.match(
+        rb'^#!\s*(?:\S*/)?(?:env\s+(?:-\S+\s+)*)?python(?:3(?:\.\d+)?)?(?:\s|$)', first))
+
+
 def scan_communications(root, mode='source', profile='', arguments=None, module=None):
     root, arguments = Path(root).resolve(), arguments or {}
     if not root.is_dir():
@@ -409,9 +419,11 @@ def scan_communications(root, mode='source', profile='', arguments=None, module=
                 pass
         for name in sorted(names):
             path = directory / name
-            if path.suffix not in ('.cpp', '.cc', '.cxx', '.hpp', '.h', '.py', '.yaml', '.yml', '.xml', '.launch') and name != 'CMakeLists.txt':
+            if path.suffix not in ('', '.cpp', '.cc', '.cxx', '.hpp', '.h', '.py', '.yaml', '.yml', '.xml', '.launch') and name != 'CMakeLists.txt':
                 continue
             try:
+                if not path.suffix and not _python_script(path):
+                    continue
                 size = path.stat().st_size
                 if size > 1048576 or total + size > 32 * 1048576 or len(files) >= 8000:
                     if not notices:
@@ -423,6 +435,9 @@ def scan_communications(root, mode='source', profile='', arguments=None, module=
             except (OSError, UnicodeError):
                 notices.append('无法读取 ' + str(path.relative_to(root)))
     def package_for(path):
+        # Installed executables live beside share/<package>, not inside it.
+        if mode == 'installed' and path.parent.parent.name == 'lib' and path.parent.name in packages:
+            return path.parent.name
         matches = [(len(folder), name) for name, folder in packages.items() if path.is_relative_to(Path(folder))]
         return max(matches)[1] if matches else ''
     def static_value(value):
@@ -478,8 +493,8 @@ def scan_communications(root, mode='source', profile='', arguments=None, module=
                 nodes, launch_args = reader(text, packages, arguments if profile == relative else {})
                 if nodes:
                     profiles.append({'id': relative, 'label': relative, 'kind': 'launch', 'nodes': nodes, 'arguments': launch_args})
-            elif path.suffix in ('.cpp', '.cc', '.cxx', '.hpp', '.h', '.py'):
-                parsed = _python(text) if path.suffix == '.py' else _cpp(text)
+            elif path.suffix in ('', '.cpp', '.cc', '.cxx', '.hpp', '.h', '.py'):
+                parsed = _python(text) if path.suffix in ('', '.py') else _cpp(text)
                 for item in parsed:
                     item.update(source=relative, package=package_for(path))
                     item['id'] = _id(relative + ':' + str(item['line']) + ':' + item['expression'])
