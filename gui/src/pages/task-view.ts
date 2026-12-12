@@ -92,7 +92,10 @@ export function restoreTaskAnchor(root:HTMLElement,anchor:TaskViewAnchor,onResto
   if(browser)browser.scrollTop=anchor.browser
   if(editor){
    editor.scrollTop=anchor.editor
-   editor.scrollTop+=target.getBoundingClientRect().top-editor.getBoundingClientRect().top-anchor.offset
+   const box=target.getBoundingClientRect()
+   // The window may have narrowed or the provider may have changed while the task was away
+   const offset=Math.max(0,Math.min(anchor.offset,editor.clientHeight-box.height))
+   editor.scrollTop+=box.top-editor.getBoundingClientRect().top-offset
   }
   target.focus({preventScroll:true})
   if(document.activeElement===target)onRestored()

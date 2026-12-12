@@ -52,7 +52,7 @@ export default function TaskProvider({client,task,workspaces,interfaceWorkspaceI
   {environmentState.setup&&<code className="ros-context-path">{environmentState.setup}</code>}
   <label className="field"><span>{t('启动来源')}</span><StudioSelect field="startup_policy" value={task.startup_policy||'managed'} label={t('启动来源')} options={[{value:'managed',label:t('由运行台准备所需模块')},{value:'external',label:t('使用外部已启动的接口')}]} onChange={startup_policy=>onChange({startup_policy:startup_policy as RosTask['startup_policy']})}/></label>
   {!external&&<>
-   <div className="ros-context-row"><span>{t('启动模块')}</span><strong>{moduleSummary}</strong><button type="button" onClick={()=>setChoosingModules(value=>!value)}>{t(choosingModules?'收起选择':selected.length?'修改':'手动选择')}</button></div>
+   <div className="ros-context-row"><span>{t('启动模块')}</span><strong>{moduleSummary}</strong><button type="button" data-studio-field={selected.length||providers.length<=1?'module_ids':undefined} onClick={()=>setChoosingModules(value=>!value)}>{t(choosingModules?'收起选择':selected.length?'修改':'手动选择')}</button></div>
    {!selected.length&&providers.length===1&&<p className="ros-field-hint">{t('已按通信名称、类型和话题角色匹配唯一模块')}</p>}
    {!selected.length&&providers.length>1&&<label className="field"><span>{t('选择接口提供模块')}</span><StudioSelect field="module_ids" value="" label={t('选择接口提供模块')} options={[{value:'',label:t('多个模块提供此接口，请选择')},...providers.map(item=>({value:item.id,label:item.name,hint:workspaces.find(workspace=>workspace.id===item.workspace_id)?.name}))]} onChange={chooseModule}/></label>}
    {missingSelection&&<p className="ros-invalid">{t('原启动模块已不可用，请重新选择')}</p>}

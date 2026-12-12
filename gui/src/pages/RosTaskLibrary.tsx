@@ -84,7 +84,7 @@ export default function RosTaskLibrary({client,entry='system',owner,returnLocati
  const [uses,setUses]=useState<Record<string,{kind:string;name:string;detail:string}[]>>({}),[resources,setResources]=useState<{name:string;label:string}[]>([]),[menu,setMenu]=useState<{item:RosTask;anchor:HTMLButtonElement}|null>(null)
  const root=useRef<HTMLDivElement>(null),generation=useRef(0),locked=useRef(false),saveRef=useRef<()=>Promise<RosTask|undefined>>(async()=>undefined),alive=useRef(true)
  const lastFocused=useRef<HTMLElement|null>(null)
- const focusPanel=useRef(false)
+ const focusPanel=useRef(false),selection=useRef(0)
  useLayoutEffect(()=>{
   const element=root.current!
   const sync=()=>setWidth(element.clientWidth)
@@ -102,7 +102,7 @@ export default function RosTaskLibrary({client,entry='system',owner,returnLocati
   focusPanel.current=false
  },[panel])
  function togglePanel(next:'browser'|'inspector'){
-  focusPanel.current=true
+  cancelFocus.current();focusPanel.current=true
   setPanel(panel===next?'editor':next)
  }
  const [items,setItems]=useState<RosTask[]>([]),[current,setCurrent]=useState<RosTask>(()=>fresh(t))
@@ -142,7 +142,7 @@ export default function RosTaskLibrary({client,entry='system',owner,returnLocati
  useEffect(()=>{alive.current=true;void Promise.all([load(),loadTypes()]).then(()=>{if(alive.current)setLoaded(true)}).catch(setError);const refresh=()=>{void loadTypes().catch(setError)};const refreshTasks=()=>{void load().catch(setError)};window.addEventListener('agro:ros:refresh',refreshTasks);window.addEventListener('agro:interfaces:changed',refresh);return()=>{alive.current=false;generation.current++;window.removeEventListener('agro:ros:refresh',refreshTasks);window.removeEventListener('agro:interfaces:changed',refresh)}},[client])
  useEffect(()=>{
    setFoundationTypes([]);setInterfaceTypes([]);setOfflineEndpoints([]);setInterfaceIssues([]);setResolvedKey('')
-   if(!selectedWorkspaceIds.length){setResolving(false);return}
+   if(!selectedWorkspaceIds.length||selectedWorkspaceIds.some(id=>!workspaces.some(item=>item.id===id))){setResolving(false);return}
    const controller=new AbortController();setResolving(true)
    void client.request<WorkspaceResolution>('/ros/interface-workspaces/resolve','POST',{workspace_ids:selectedWorkspaceIds,foundation_types:current.ros_type?[current.ros_type]:[]},controller.signal).then(result=>{if(controller.signal.aborted)return;setFoundationTypes(result.foundation_types||[]);setInterfaceTypes(result.types);setOfflineEndpoints(result.communications||[]);setResolvedKey(workspaceKey);if(workspaceChanged.current&&current.ros_type&&!result.types.some(item=>item.ros_type===current.ros_type&&item.available!==false))invalidateCommunication();workspaceChanged.current=false;setInterfaceIssues([...result.diagnostics,...result.conflicts.map(issue=>({code:'workspace_conflict',reason:t('工作区定义冲突，请调整选择'),ros_type:issue.ros_type}))])}).catch(cause=>{if(!controller.signal.aborted)setError(cause)}).finally(()=>{if(!controller.signal.aborted)setResolving(false)})
    return()=>controller.abort()
@@ -177,7 +177,8 @@ export default function RosTaskLibrary({client,entry='system',owner,returnLocati
   const sourceMissing=selectedWorkspaceIds.some(id=>!workspaces.some(item=>item.id===id))
   if(missing||sourceMissing){
    if(missing)setCurrent(item=>({...item,id:undefined}))
-   setDirty(true);setSettingsOpen(true);setRestoring(null)
+   setDirty(true);setPanel('editor');setSettingsOpen(true);setRestoring(null)
+   revealTaskSection('interfaces',sourceMissing?'workspace_ids':'name')
    setNotice(t('原任务或工作区已不存在，已保留草稿，请重新选择'))
    return
   }
@@ -243,12 +244,19 @@ export default function RosTaskLibrary({client,entry='system',owner,returnLocati
   })().catch(cause=>{if(!stopped){setError(cause);setPendingSeed(null)}})
   return()=>{stopped=true}
  },[pendingSeed,client,robotId])
- async function choose(item:RosTask){if(item.id===current.id){if(compact)focusPanel.current=true;setPanel('editor');return}if(!busy&&await discard()){
+ async function choose(item:RosTask){
+  const request=++selection.current
+  if(item.id===current.id){if(compact)focusPanel.current=true;setPanel('editor');return}
+  if(busy||!await discard()||request!==selection.current)return
   apply(item);root.current?.querySelector('.ros-editor')?.scrollTo(0,0)
   if(item.kind!=='compute'&&(!item.ros_type||!item.interface))revealTaskSection('interfaces',item.ros_type?'interface':'ros_type')
   else if(compact)revealTaskSection('message')
- }}
- async function reset(){if(!busy&&await discard()){apply(fresh(t));setDirty(true);revealTaskSection('interfaces','name')}}
+ }
+ async function reset(){
+  const request=++selection.current
+  if(busy||!await discard()||request!==selection.current)return
+  apply(fresh(t));setDirty(true);revealTaskSection('interfaces','name')
+ }
  useEffect(()=>{if(!draftReady||restoring||requestKey===undefined||seededRequest.current===requestKey||pendingSeed||readTaskSeed(robotId,root.current?.closest('.studio-workspace')?'editor':'system'))return;if(restoredDraft.current){restoredDraft.current=false;seededRequest.current=requestKey;return}const sameTask=requestedTask&&current.id===requestedTask.replace(/^ros:/,'');if(sameTask){revealTaskSection(requestedSection,requestedField);return}let stopped=false;void (async()=>{if(!await discard()){onCancelOpen?.();return}const all=await load();if(stopped)return;const found=requestedTask?all.find(item=>item.id===requestedTask.replace(/^ros:/,'')):undefined;if(requestedTask&&!found){setError(new ApiError('response',[{path:'$.task',code:'not_found',reason:t("绑定的任务已不存在，请重新选择")}]));return}apply(found||{...fresh(t),name:contextLabel?.slice(0,80)||fresh(t).name});revealTaskSection(requestedSection,requestedField)})().catch(setError);return()=>{stopped=true}},[draftReady,requestKey,client,pendingSeed?.raw,restoring])
  useEffect(()=>{
  const visible=()=>Boolean(root.current&&!root.current.closest('[hidden],[inert]'))
