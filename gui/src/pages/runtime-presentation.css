@@ -1,0 +1,103 @@
+/* Keep the control target visible as the operator browses other runs. */
+.run-console.runtime-console-v2{container:runtime / inline-size;position:relative}
+.runtime-console-v2>.run-console-header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 16px;padding:8px 16px}
+.runtime-console-v2>.run-console-header nav{gap:2px;justify-self:start}
+.runtime-console-v2>.run-console-header nav button{padding-inline:10px}
+.runtime-console-v2>.run-console-header .buttons{justify-content:flex-end;width:auto}
+.runtime-console-v2>.run-console-header .buttons button{min-height:30px}
+.runtime-context{min-width:0;display:grid;gap:4px;line-height:1.45}
+.runtime-context>div{display:flex;gap:8px;align-items:baseline;min-width:0;flex-wrap:wrap}
+.runtime-context small,.runtime-context .runtime-subsystem-label{font-size:11px;color:var(--muted)}
+.runtime-context .runtime-observed{padding-inline-start:10px;margin-inline-start:3px;border-inline-start:1px solid var(--line);font-size:11px}
+.runtime-context .runtime-subsystem-label{font-size:12px}
+.runtime-context strong{font-size:13px;line-height:1.4;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.runtime-context .run-state{font-size:12px;font-weight:550}
+.runtime-context .runtime-control-target small{font-weight:600;color:var(--accent)}
+.runtime-notice{position:absolute;bottom:12px;inset-inline-start:50%;transform:translateX(-50%);pointer-events:none;z-index:4;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--text);padding:7px 12px;font-size:12px;max-width:90%;overflow-wrap:anywhere}
+.runtime-console-v2 .runtime-main-scroll{padding:10px 16px 24px}
+.runtime-console-v2 .runtime-workspace{gap:10px}
+.runtime-console-v2 .runtime-launch-row{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(235px,40%);min-width:0;gap:6px 12px;border-bottom:1px solid var(--line);padding-bottom:9px}
+.runtime-console-v2 .runtime-launch-row>.run-launch{padding:0;background:transparent;align-items:center;gap:8px;min-width:0;border:0;flex-wrap:nowrap}
+.runtime-console-v2 .runtime-launch-row .field{flex:1;max-width:350px;min-width:0;gap:4px;margin:0}
+.runtime-console-v2 .runtime-launch-row>.run-launch>.field>span{font-size:11px}
+.runtime-console-v2 .runtime-launch-row>.run-launch select{width:100%;height:31px;padding-block:3px;text-overflow:ellipsis}
+.runtime-console-v2 .runtime-launch-row .run-launch-actions{gap:10px;flex-wrap:wrap;min-width:0}
+.runtime-console-v2 .runtime-launch-row .run-launch-actions>.toggle{padding:0;max-width:none;margin:0;line-height:1.4}
+.runtime-console-v2 .runtime-launch-row .run-launch-actions>.primary{min-height:31px;min-width:0}
+.runtime-launch-row>.deployment-plan{margin:0;align-self:center;min-width:0;background:transparent;border:none}
+.runtime-launch-row>.deployment-plan.is-open{grid-column:1/-1;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.runtime-launch-row>.deployment-plan>.disclosure-card-heading>.disclosure-card-toggle{padding:6px 8px;gap:7px}
+.runtime-launch-row>.deployment-plan>.disclosure-card-heading>.disclosure-card-actions{padding-right:5px}
+.runtime-launch-row>.deployment-plan>.disclosure-card-heading .disclosure-card-label{gap:2px}
+.runtime-launch-row>.deployment-plan>.disclosure-card-heading .disclosure-card-title{font-size:12px}
+.runtime-launch-row>.deployment-plan>.disclosure-card-heading .disclosure-card-summary{font-size:11px}
+.runtime-launch-row.is-compact>.run-launch .field{max-width:100%;flex-direction:row;align-items:center;display:flex;gap:12px}
+.runtime-launch-row.is-compact>.run-launch .field>span{flex:none}
+.runtime-launch-row.is-compact>.run-launch .field>select{flex:1;min-width:0;max-width:360px}
+.runtime-launch-row.is-compact>.deployment-plan:not(.is-open)>.disclosure-card-heading .disclosure-card-label{display:flex;gap:10px;align-items:center;flex-direction:row}
+.runtime-operation-review{display:grid;gap:8px;min-width:0;padding:12px 0;margin:8px 0 0;border:0;border-top:1px solid var(--line);color:var(--text)}
+.runtime-operation-review legend{font-size:13px;font-weight:600;padding-right:8px;overflow-wrap:anywhere}
+.runtime-operation-review code{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.runtime-operation-review>p{margin:0;overflow-wrap:anywhere}
+.runtime-operation-review>.field{margin:0;min-width:0;max-width:580px}
+.runtime-operation-review>button{justify-self:start;white-space:normal;overflow-wrap:anywhere}
+.runtime-console-v2 .runtime-timeline li>button[aria-current=step]{box-shadow:inset 3px 0 var(--accent);background:var(--tint)}
+.runtime-console-v2 .runtime-timeline li>button:not(:disabled):hover{background:var(--subtle)}
+.runtime-console-v2 .runtime-timeline li>button[aria-current=step] strong{color:var(--accent)}
+.runtime-console-v2 .runtime-graph-section{min-width:0;scroll-margin-top:8px}
+.runtime-console-v2 .runtime-overview{padding:14px 16px}
+.runtime-console-v2 .runtime-summary-heading{gap:10px}
+.runtime-console-v2 .runtime-summary-heading h2{font-size:19px;margin:3px 0}
+.runtime-console-v2 .runtime-summary-heading p{font-size:12px;line-height:1.55}
+.runtime-console-v2 .runtime-summary-facts{margin-top:8px;gap:4px 16px}
+.runtime-console-v2 .runtime-metrics{display:flex;gap:10px 20px;flex-wrap:wrap;margin-top:10px}
+.runtime-console-v2 .runtime-metrics>div{display:flex;flex-direction:row;align-items:baseline;gap:8px;border:none;background:none;padding:0;border-radius:0}
+.runtime-console-v2 .runtime-metrics strong{font-size:15px}
+.runtime-console-v2 .runtime-metrics span{flex:none}
+.runtime-console-v2 .runtime-path{display:flex;align-items:center;flex-wrap:wrap;gap:4px;list-style:none;margin:0 0 10px;padding:0}
+.runtime-path li{display:flex;align-items:center;min-width:0;gap:4px}
+.runtime-path li+li::before{content:'›';color:var(--muted)}
+.runtime-path button{display:block;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:4px 6px;background:transparent;border-color:transparent;color:var(--muted)}
+.runtime-path button:hover{background:var(--subtle);color:var(--text)}
+.runtime-path button[aria-current=step]{font-weight:600;background:var(--tint);color:var(--accent)}
+.runtime-overview-content{display:grid;align-items:start;gap:14px;grid-template-columns:minmax(0,1fr)}
+.runtime-overview-content.has-feedback{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.runtime-overview-content>div{min-width:0}
+.runtime-console-v2 .runtime-overview .runtime-task-card{background:transparent;margin:0;border:none;border-left:1px solid var(--line);border-radius:0;padding:0 0 0 16px;min-width:0}
+.runtime-console-v2 .runtime-task-heading{overflow-wrap:anywhere}
+.runtime-console-v2 .runtime-feedback-fields{margin:8px 0;gap:4px}
+.runtime-console-v2 .runtime-feedback-fields>div{grid-template-columns:minmax(75px,32%) minmax(0,1fr);gap:10px}
+.runtime-console-v2 .runtime-feedback-fields dd{font-variant-numeric:tabular-nums}
+.runtime-console-v2 .runtime-task-card>.buttons{flex-wrap:wrap;margin-top:8px}
+.runtime-console-v2 .runtime-error{white-space:pre-line;overflow-wrap:anywhere;margin:6px 0 0}
+.runtime-console-v2 .runtime-error button{margin-inline-start:8px}
+.runtime-console-v2 .runtime-selected-state{padding:8px 0 0}
+.runtime-console-v2 .runtime-selected-state>p{display:inline-block;margin:6px 14px 0 0}
+.runtime-console-v2 .runtime-connection-note{padding:7px 12px}
+.runtime-console-v2 .runtime-task-card+.runtime-task-card{margin-top:12px}
+.runtime-console-v2 .runtime-history-heading h2{font-size:16px}
+@container runtime (max-width:1000px){
+ .runtime-console-v2>.run-console-header{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:7px 12px}
+ .runtime-console-v2>.run-console-header .runtime-context{grid-row:2;grid-column:1/-1;display:flex;flex-wrap:wrap;column-gap:15px}
+ .runtime-console-v2>.run-console-header .runtime-context>div{max-width:100%;min-width:0}
+ .runtime-console-v2>.run-console-header .runtime-context>div:first-child,.runtime-console-v2>.run-console-header .runtime-context .runtime-control-target{flex:1 1 175px}
+ .runtime-console-v2>.run-console-header .runtime-context>div:last-child{margin-left:auto}
+ .runtime-console-v2 .runtime-launch-row:not(.is-compact){grid-template-columns:minmax(0,1fr)}
+ .runtime-console-v2 .runtime-launch-row>.deployment-plan:not(.is-open)>.disclosure-card-heading .disclosure-card-label{display:flex;align-items:center;flex-direction:row;gap:10px}
+}
+@container runtime (max-width:720px){
+ .runtime-console-v2>.run-console-header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:6px 10px}
+ .runtime-console-v2>.run-console-header nav button{padding:5px 6px}
+ .runtime-console-v2>.run-console-header .runtime-context{flex-basis:100%;order:3;gap:3px 12px}
+ .runtime-console-v2>.run-console-header .runtime-context>div:last-child{margin-left:0}
+ .runtime-console-v2 .runtime-main-scroll{padding:8px 10px 16px}
+ .runtime-console-v2 .runtime-launch-row.is-compact{grid-template-columns:minmax(0,1fr) 136px}
+ .runtime-console-v2 .runtime-launch-row>.run-launch{flex-wrap:wrap;gap:6px}
+ .runtime-console-v2 .runtime-launch-row .run-launch-actions{gap:6px;flex-wrap:nowrap}
+ .runtime-console-v2 .runtime-launch-row .field{min-width:140px;max-width:100%}
+ .runtime-console-v2 .runtime-launch-row>.deployment-plan:not(.is-open)>.disclosure-card-heading .disclosure-card-actions,
+ .runtime-console-v2 .runtime-launch-row.is-compact>.deployment-plan:not(.is-open)>.disclosure-card-heading .disclosure-card-summary{display:none}
+ .runtime-console-v2 .runtime-overview{padding:12px}
+ .runtime-overview-content.has-feedback{grid-template-columns:minmax(0,1fr);gap:8px}
+ .runtime-console-v2 .runtime-overview .runtime-task-card{border-left:0;border-top:1px solid var(--line);padding:8px 0 0}
+}

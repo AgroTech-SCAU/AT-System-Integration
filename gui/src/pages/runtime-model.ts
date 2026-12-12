@@ -67,8 +67,8 @@ export function feedbackFields(feedback:unknown):[string,unknown][]{
  if(typeof feedback!=='object')return [['message',feedback]]
  const object=feedback as Json,value=object.data&&typeof object.data==='object'?object.data:object
  const entries=Object.entries(value).filter(([,item])=>['string','number','boolean'].includes(typeof item))
- const order=['stage','message','reason','progress']
- return entries.sort(([a],[b])=>(order.includes(a)?order.indexOf(a):9)-(order.includes(b)?order.indexOf(b):9)).slice(0,8)
+ const order=['phase','stage','message','reason','progress']
+ return entries.filter(([,item])=>typeof item!=='string'||item.trim()).sort(([a],[b])=>(order.includes(a)?order.indexOf(a):9)-(order.includes(b)?order.indexOf(b):9)).slice(0,8)
 }
 export type EventGroup={start:number;length:number;repeats:number;events:Json[]}
 const eventKey=(event:Json)=>JSON.stringify([event.type,event.event,event.source,event.target,event.handled_by,event.status])
