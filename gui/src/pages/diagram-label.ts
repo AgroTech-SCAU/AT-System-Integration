@@ -1,10 +1,19 @@
-// SVG labels need a width budget in diagram units, including the disclosure and ports
+// Maple Mono CN advances by 0.6em per cell, including the single-cell ellipsis
+function cells(char:string){
+ return /[\p{Script=Han}\u3000-\u30ff\uac00-\ud7af\uff01-\uff60\uffe0-\uffe6\p{Extended_Pictographic}]/u.test(char)?2:1
+}
+
+export function labelWidthPx(value:string,fontSize:number){
+ return Array.from(value).reduce((count,char)=>count+cells(char),0)*.6*fontSize
+}
+
 export function overviewLabel(value:string,width:number,fontSize:number){
  const chars=Array.from(value)
- let remaining=width/fontSize
+ let remaining=Math.floor(width/(.6*fontSize))
  for(let i=0;i<chars.length;i++){
-  remaining -= /[a-z0-9 ._:-]/.test(chars[i]) ? .62 : /[A-Z]/.test(chars[i]) ? .8 : 1
-  if(remaining<0)return chars.slice(0,Math.max(0,i-1)).join('')+'…'
+  const size=cells(chars[i])
+  if(remaining<size)return chars.slice(0,remaining===0?Math.max(0,i-1):i).join('')+'…'
+  remaining-=size
  }
  return value
 }

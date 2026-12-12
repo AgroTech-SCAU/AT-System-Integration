@@ -1,3 +1,4 @@
+import {labelWidthPx} from './diagram-label'
 import type {HierarchyState,StateBox} from './hsm-layout'
 export type RoutePoint={x:number;y:number}
 export type RouteBounds={left:number;top:number;right:number;bottom:number}
@@ -36,7 +37,7 @@ export function routeHsmEdges(states:HierarchyState[],shown:{index:number;edge:E
   const start={x:a.x+a.width+7,y:a.y+56},end={x:b.x-9,y:b.y+56}
   const source={x:start.x+26+lane*16,y:start.y},target={x:end.x-26-lane*16,y:end.y}
   const obstacles=all.map(([id,box])=>{const transparent=ancestor(id,edge.source)||ancestor(id,edge.target);return {id,x:box.x-12,y:box.y-12,width:box.width+24,height:(transparent?112:box.height)+24}})
-  const label=labels.get(index)||'',labelWidth=Math.min(282,Math.max(64,[...label].reduce((sum,char)=>sum+(/[\u3000-\u9fff]/.test(char)?11:6.4),0)+20))
+  const label=labels.get(index)||'',labelWidth=Math.min(282,Math.max(64,labelWidthPx(label,12)+12))
   const ys=[(start.y+end.y)/2,a.y-44-lane*26,b.y-44-lane*26,a.y+('height' in a?a.height:112)+44+lane*26,b.y+b.height+44+lane*26,bounds.top-48-index*20,bounds.bottom+48+index*20]
   const xs=[(source.x+target.x)/2,bounds.left-48-index*22,bounds.right+48+index*22,...all.flatMap(([,box])=>[box.x-34-lane*16,box.x+box.width+34+lane*16])]
   const candidates:RoutePoint[][]=[]
@@ -59,6 +60,10 @@ export function routeHsmEdges(states:HierarchyState[],shown:{index:number;edge:E
    if(best&&(collisions*100000+length+points.length*20)>best.score)continue
    const horizontal=segments.filter(([p,q])=>p.y===q.y&&distance(p,q)>35).sort((left,right)=>distance(...right)-distance(...left))
    const options=horizontal.flatMap(([p,q])=>[.5,.3,.7].flatMap(fraction=>[-25,12,-52,40,-84,72].map(offset=>({x:p.x+(q.x-p.x)*fraction-labelWidth/2,y:p.y+offset,width:labelWidth,height:22,distance:Math.abs(offset+11)}))))
+   // Keep wide conditions on their own branch when the horizontal gap is too narrow
+   for(const [p,q] of segments){
+    if(p.x===q.x&&distance(p,q)>=64)options.push({x:p.x-labelWidth/2,y:(p.y+q.y)/2-11,width:labelWidth,height:22,distance:0})
+   }
    if(points.length===2){
     const x=(start.x+end.x-labelWidth)/2
     for(const offset of [-25,12,-96,76])options.push({x,y:start.y+offset,width:labelWidth,height:22,distance:Math.abs(offset+11)})

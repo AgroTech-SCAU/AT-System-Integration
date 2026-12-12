@@ -19,7 +19,8 @@ export default function TreeCanvas({tree,layout,models={},selected,onSelect,onMo
  const [size,setSize]=useState({width:0,height:0}),[camera,setCamera]=useState<Camera>({x:0,y:0,zoom:1}),[preview,setPreview]=useState<Record<string,[number,number]>>({}),[connection,setConnection]=useState<{id:string;x:number;y:number}|null>(null),[dropSlot,setDropSlot]=useState<Slot|null>(null),[panning,setPanning]=useState(false),[moving,setMoving]=useState(''),[paletteDrag,setPaletteDrag]=useState(false),[menu,setMenu]=useState<{x:number;y:number;id?:string}|null>(null)
  // Keep node names readable at fit-to-window zoom without changing hit targets
  const compact=camera.zoom<.7
- const titleSize=Math.min(30,Math.max(15,13.5/camera.zoom))
+ // Leave room for five full-width characters in the overview
+ const titleSize=Math.min(29,Math.max(15,13.5/camera.zoom))
  const detailSize=Math.min(18,Math.max(13,12/camera.zoom))
  const orderSize=Math.min(24,Math.max(13,11/camera.zoom))
  const cameraRef=useRef(camera),savedViews=useRef<Record<string,Camera>>({}),space=useRef(false),initialized=useRef(''),previewRef=useRef(preview),slotRef=useRef(dropSlot)
