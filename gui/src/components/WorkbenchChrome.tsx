@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {AnimatePresence, motion} from 'motion/react'
+import {motion} from 'motion/react'
 import {Icon} from './Icon'
 import {useLocale} from '../locale'
 import {isComposingKey, springs, useStudioReduced} from '../motion'
@@ -84,6 +84,22 @@ type BarProps=Props&{robot?:string;connected:boolean;lastSeen:Date|null;search:(
 export function WorkbenchBar({text,workspace,rail,robot,connected,lastSeen,search,manage,navigate,back,forward,children}:BarProps){
  const {t}=useLocale()
  const [anchor,setAnchor]=useState<HTMLButtonElement|null>(null)
+ useEffect(()=>{
+  if(!anchor)return
+  const dismiss=()=>setAnchor(null)
+  // Wait for the next control to own focus before unmounting the menu
+  const focusChanged=(event:FocusEvent)=>{
+   if(!anchor.parentElement?.contains(event.target as Node))dismiss()
+  }
+  document.addEventListener('focusin',focusChanged)
+  window.addEventListener('blur',dismiss)
+  window.addEventListener('resize',dismiss)
+  return()=>{
+   document.removeEventListener('focusin',focusChanged)
+   window.removeEventListener('blur',dismiss)
+   window.removeEventListener('resize',dismiss)
+  }
+ },[anchor])
  return <header className="titlebar">
   <div className="brand-mini"><Icon name="association"/><strong>ATIL Robot Studio</strong></div>
   <button ref={rail.toggle} className="title-button rail-toggle" title={t(rail.collapsed?'展开导航':'收起导航')}
@@ -91,14 +107,20 @@ export function WorkbenchBar({text,workspace,rail,robot,connected,lastSeen,searc
   <button className="bar-robot" aria-label={t('选择机器人')} title={robot||t('选择机器人')} aria-haspopup="dialog" onClick={()=>{rail.close();manage('manage')}}>
    <span>{robot||t('选择机器人')}</span><Icon name="chevrons"/>
   </button>
-  <div className="bar-trail">
+  <div className="bar-trail" onKeyDown={event=>{
+   if(anchor&&event.key==='Tab'&&event.shiftKey&&!isComposingKey(event)){
+    event.preventDefault()
+    setAnchor(null)
+   }
+  }}>
    <button className="title-button" disabled={!back} title={t('后退')+' · Alt ←'} aria-label={t('后退')} onClick={()=>history.back()}><Icon name="arrow-left"/></button>
    <button className="title-button go-forward" disabled={!forward} title={t('前进')+' · Alt →'} aria-label={t('前进')} onClick={()=>history.forward()}><Icon name="arrow-left"/></button>
    <button className="bar-section" aria-expanded={!!anchor} aria-haspopup="menu" onClick={e=>setAnchor(anchor?null:e.currentTarget)}>{text[workspace]}<Icon name="chevron-down"/></button>
-   <AnimatePresence>{anchor&&<AnchoredPopover label={text.workflow} role="menu" align="start" className="bar-menu" anchor={anchor} onClose={()=>setAnchor(null)}>
-    {[...pages,['records','history'] as const].map(([page,icon])=><button key={page} role="menuitem" aria-current={workspace===page?'page':undefined}
+   {/* Remove the top-layer menu immediately, even when the opening spring is still running */}
+   {anchor&&<AnchoredPopover label={text.workflow} role="menu" align="start" className="bar-menu" anchor={anchor} onClose={()=>setAnchor(null)}>
+    {[...pages,['records','history'] as const].map(([page,icon])=><button key={page} tabIndex={-1} role="menuitem" aria-current={workspace===page?'page':undefined}
      onClick={()=>{setAnchor(null);navigate(page)}}><Icon name={icon}/>{text[page]}</button>)}
-   </AnchoredPopover>}</AnimatePresence>
+   </AnchoredPopover>}
   </div>
   <div className="bar-space"/>
   <button className="bar-search" onClick={search} title={t('搜索功能')+' · Ctrl K'} aria-label={t('搜索功能')} aria-keyshortcuts="Control+k Meta+k">

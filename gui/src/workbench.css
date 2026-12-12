@@ -71,6 +71,10 @@
 .atil-shell .titlebar .bar-trail{margin-left:5px}
 .atil-shell .titlebar .bar-trail button{width:29px}
 .atil-shell .titlebar .bar-trail .bar-section{font-weight:550;width:auto}
+/* Electron consumes clicks on draggable titlebar space before the menu can dismiss */
+.atil-shell .titlebar:has(.bar-section[aria-expanded=true]){-webkit-app-region:no-drag}
+.atil-shell .titlebar .bar-section[aria-expanded=true]{background:var(--hover)}
+.atil-shell .bar-section[aria-expanded=true]>svg{transform:rotate(180deg)}
 .atil-shell .titlebar :is(.bar-robot,.bar-section)>svg{width:13px;height:13px;flex:none}
 .atil-shell .titlebar .bar-robot{font-weight:550;font-size:var(--studio-body);min-width:76px;flex:0 1 auto;max-width:min(300px,24vw)}
 .atil-shell .bar-robot span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}

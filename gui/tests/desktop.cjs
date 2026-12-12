@@ -123,6 +123,21 @@ async function test(){
   await until(node+' && !'+node+'.disabled')
   await js(node+'.click()')
  }
+ async function pointerClick(selector){
+  const point=await js(`(()=>{
+   const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect()
+   return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}
+  })()`)
+  page.sendInputEvent({type:'mouseMove',...point})
+  for(const type of ['mouseDown','mouseUp'])page.sendInputEvent({type,...point,button:'left',clickCount:1})
+ }
+ async function openSection(){
+  await pointerClick('.bar-section')
+  await until('document.querySelector(".bar-section").ariaExpanded==="true" && document.activeElement.matches(".bar-menu:popover-open button")')
+ }
+ async function sectionClosed(){
+  await until('document.querySelector(".bar-section").ariaExpanded==="false" && !document.querySelector(".bar-menu:popover-open")')
+ }
  function press(keyCode,modifiers=[]){
   for(const type of ['keyDown','keyUp'])page.sendInputEvent({type,keyCode,modifiers})
  }
@@ -158,7 +173,35 @@ async function test(){
   assert.equal(await js('document.querySelector(".iw-workspaces img").offsetWidth'),28)
   assert.match(await js('document.querySelector(".iw-provider-check").innerText'),/服务端 1/)
   await shot('workspace')
-  await click('.bar-robot')
+  await js('document.fonts.ready.then(()=>true)')
+  for(const target of ['.bar-section','.bar-space','.sidebar .nav-caption','.bar-menu [aria-current]']){
+   await openSection()
+   assert.equal(await js('getComputedStyle(document.querySelector(".titlebar")).webkitAppRegion'),'no-drag')
+   await pointerClick(target)
+   await sectionClosed()
+   assert.equal(await js('location.pathname'),'/ui/overview')
+  }
+  assert.equal(await js('getComputedStyle(document.querySelector(".titlebar")).webkitAppRegion'),'drag')
+  await openSection()
+  press('Tab')
+  await sectionClosed()
+  await until('document.activeElement.matches(".bar-search")')
+  await openSection()
+  press('Tab',['shift'])
+  await sectionClosed()
+  await until('document.activeElement.matches(".bar-section")')
+  await openSection()
+  win.blur()
+  await sectionClosed()
+  win.focus()
+  await openSection()
+  win.setContentSize(720,640)
+  await sectionClosed()
+  win.setContentSize(1300,900)
+  await until('innerWidth===1300')
+  await openSection()
+  await pointerClick('.bar-robot')
+  await sectionClosed()
   await until('document.querySelector(".profile-resources")?.innerText.includes("路径已就绪")')
   await checkMaple('.robot-row-description strong','.project-path>span:last-child')
   for(const [width,height] of [[1074,774],[640,480]]){
@@ -202,14 +245,21 @@ async function test(){
    await until('document.querySelector(".sidebar").offsetWidth===200')
   }finally{page.debugger.detach()}
   win.setContentSize(1000,720)
+  await until('innerWidth===1000')
   await shot('narrow')
   await click('.sidebar nav button:nth-of-type(2)')
   await until('document.querySelector(".ros-workbench")')
   await shot('tasks')
-  await click('.bar-section')
-  await until('document.activeElement.matches(".bar-menu button")')
+  await openSection()
   press('Escape')
+  await sectionClosed()
   await until('document.activeElement.matches(".bar-section")')
+  press('Left',['alt'])
+  await until('location.pathname==="/ui/overview" && document.querySelector(".iw-content")')
+  await openSection()
+  await pointerClick('.bar-menu button:nth-child(2)')
+  await sectionClosed()
+  await until('location.pathname==="/ui/system" && document.querySelector(".ros-workbench")')
   press('Left',['alt'])
   await until('location.pathname==="/ui/overview" && document.querySelector(".iw-content")')
   press('Right',['alt'])
