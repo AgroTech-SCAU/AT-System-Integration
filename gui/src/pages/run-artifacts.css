@@ -68,3 +68,41 @@
  .artifact-groups{max-height:140px}
  .artifact-groups section>div{grid-template-columns:repeat(auto-fit,minmax(86px,1fr))}
 }
+
+/* Keep the active capture in view when the inspector is a narrow side pane. */
+.atil-shell .runtime-dock .run-artifacts{padding:12px 14px;border:0;background:none;border-radius:0}
+.atil-shell .runtime-dock .run-artifacts h3{font-size:13px}
+.atil-shell .runtime-dock .run-artifacts :is(dd,[role=status]){font-family:var(--mono,monospace)}
+.atil-shell .runtime-dock .artifact-layout>header{margin-bottom:9px}
+.atil-shell .runtime-dock .artifact-layout>header dl{gap:8px 14px}
+.atil-shell .runtime-dock .artifact-nav{padding:7px 0 12px;gap:6px}
+.atil-shell .runtime-dock .artifact-nav>div{gap:3px}
+.atil-shell .runtime-dock .artifact-nav button{font-size:12px;padding-inline:6px;min-height:26px;background:transparent;border-color:transparent}
+.atil-shell .runtime-dock .artifact-nav button:is(:enabled:hover,[aria-pressed=true]){background:var(--tint);color:var(--accent)}
+.atil-shell .runtime-dock .artifact-nav [role=status]{font-size:11px}
+.atil-shell .runtime-dock .artifact-groups button{border:1px solid var(--line);background:transparent;box-shadow:none;border-radius:6px}
+.atil-shell .runtime-dock .artifact-groups button:hover{background:var(--hover)}
+.atil-shell .runtime-dock .artifact-groups .artifact-missing{border-style:dashed}
+.atil-shell .runtime-dock .artifact-groups button[aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+.atil-shell .runtime-dock .artifact-groups section+section{padding-top:10px;margin-top:10px}
+.atil-shell .runtime-dock .artifact-groups section>div{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));margin-top:5px}
+.atil-shell .runtime-dock .artifact-image{background:var(--subtle);overflow:hidden}
+.atil-shell .runtime-dock .artifact-image button>span{background:var(--surface,var(--card))}
+.atil-shell .runtime-dock .artifact-dialog{background:var(--surface,var(--card))}
+@container run-dock (max-width:720px){
+ .atil-shell .runtime-dock .artifact-browser{grid-template-columns:minmax(0,1fr);gap:10px}
+ .atil-shell .runtime-dock .artifact-preview{grid-row:1;gap:7px}
+ .atil-shell .runtime-dock .artifact-preview dl{gap:8px 16px}
+ .atil-shell .runtime-dock .artifact-preview dl>div{display:flex;align-items:baseline;gap:8px}
+ .atil-shell .runtime-dock .artifact-groups{padding:10px 0 0;border-top:1px solid var(--line);max-height:clamp(150px,25vh,320px)}
+ .atil-shell .runtime-dock .artifact-image{min-height:clamp(125px,24vh,270px)}
+ .atil-shell .runtime-dock .artifact-image img{max-height:33vh}
+}
+@container run-dock (min-width:721px){
+ .atil-shell .runtime-dock .artifact-browser{grid-template-columns:minmax(0,1fr) minmax(240px,34%)}
+ .atil-shell .runtime-dock .artifact-preview{grid-column:1;grid-row:1}
+ .atil-shell .runtime-dock .artifact-groups{grid-column:2;grid-row:1}
+ .atil-shell .runtime-stage.is-below:not(.is-focused) .artifact-image{min-height:130px}
+ .atil-shell .runtime-stage.is-below:not(.is-focused) .artifact-image img{max-height:24vh}
+ .atil-shell .runtime-stage.is-below:not(.is-focused) .artifact-groups{max-height:27vh}
+}

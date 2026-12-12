@@ -6,7 +6,8 @@ import DeploymentPanel from './DeploymentPanel'
 import {takeStudioLocation,type StudioLocation} from '../studio-links'
 import EventReview from './EventReview'
 import {useRuntimeSource} from './useRuntimeSource'
-import RunArtifacts from './RunArtifacts'
+import RuntimeDock,{type DockTab} from './runtime-dock'
+import RunArtifacts,{canShowArtifacts} from './RunArtifacts'
 import StopRecovery from './StopRecovery'
 import {reportError as showError} from '../components/StudioDialogs'
 import {useLocale} from '../locale'
@@ -35,9 +36,10 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  const [stopStartedAt,setStopStartedAt]=useState(''),[stopJobId,setStopJobId]=useState('')
  const [error,setError]=useState(''),[message,setMessage]=useState('')
  const [event,setEvent]=useState(''),[variables,setVariables]=useState('{}'),[showRecords,setShowRecords]=useState(false),[inspected,setInspected]=useState<Json|null>(null)
- const [graphOpen,setGraphOpen]=useState(false),[reveal,setReveal]=useState<{id:string;nonce:number}>(),[now,setNow]=useState(Date.now())
- const details=useRef<HTMLDivElement>(null)
- const lock=useRef(false),stopLock=useRef(false),graph=useRef<HTMLElement>(null),scroll=useRef<HTMLDivElement>(null)
+ const [dockOpen,setDockOpen]=useState(true),[dockChoice,setDockChoice]=useState<{scope:string;id:DockTab}>()
+ const [reveal,setReveal]=useState<{id:string;nonce:number}>(),[now,setNow]=useState(Date.now())
+ const dockToggle=useRef<HTMLButtonElement>(null)
+ const lock=useRef(false),stopLock=useRef(false),scroll=useRef<HTMLDivElement>(null)
  const lifecycle=useRef(new AbortController()),launch=useRef<AbortController|null>(null),submission=useRef<Promise<unknown>|null>(null)
  const reportError=(cause:unknown)=>{showError(cause);setError(cause instanceof ApiError?cause.details.map(item=>t(item.reason)).join(' · ')||t('连接暂时不可用'):String(cause))}
  useEffect(()=>{
@@ -224,7 +226,7 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  }
  function inspectBehavior(behavior:Json){
   setInspected(behavior)
-  requestAnimationFrame(()=>details.current?.scrollIntoView({block:'start',behavior:preferredScrollBehavior()}))
+  selectDock('details')
   if(behavior.task_run_id)setTaskId(behavior.task_run_id)
  }
  const selectedSession=session?.machine_id===flowId?session:null
@@ -248,6 +250,16 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  const inspectedBehavior=(shownSession?.behaviors||[]).find((item:Json)=>item.id===inspected?.id)||null
  const relevantBehaviors:Json[]=shownSession?.behaviors||[]
  const lastFeedback=[...relevantBehaviors].reverse().find(behavior=>feedbackFields(behavior.feedback).length)
+ const artifactRun=(tab==='flow'||tab==='history'&&!showRecords)&&shownSession&&canShowArtifacts(shownSession)?shownSession:null
+ const graphAvailable=!!machine&&(tab==='flow'||tab==='history'&&!showRecords&&!!history)
+ const treeAvailable=tab==='tree'&&!!task?.snapshot?.definition
+ const dockScope=[tab,tab==='tree'?taskId:shownSession?.id||machine?.id].join(':')
+ const choiceKey=dockScope+(artifactRun?':result':'')
+ const defaultPane:DockTab=treeAvailable?'tree':artifactRun?'artifacts':'graph'
+ const pane=dockChoice?.scope===choiceKey&&(dockChoice.id!=='details'||inspectedBehavior)&&(dockChoice.id!=='graph'||graphAvailable)?dockChoice.id:defaultPane
+ const graphOpen=dockOpen&&pane==='graph'&&graphAvailable
+ function selectDock(id:DockTab){setDockOpen(true);setDockChoice({scope:choiceKey,id})}
+ function hideDock(){setDockOpen(false);dockToggle.current?.focus({preventScroll:true})}
  const editable=statusConnected&&tab==='flow'&&shownSession&&active(shownSession.status)&&shownSession.status!=='STOPPING'
  function openState(stateId:string){sessionStorage.setItem('atil.flow.reveal',JSON.stringify({machineId:machine?.id,stateId}));onNavigate('editor')}
  function locateState(eventIndex=-1){
@@ -255,19 +267,17 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
   setReview(entry&&shownSession?{runId:shownSession.id,sequence:entry.sequence??eventIndex+1}:null)
   const id=eventIndex<0?shownSession?.active:entry?.target
   setSelected(tab==='history'&&eventIndex>=0?id||'':'')
+  selectDock('graph')
   if(!id)return
-  setGraphOpen(true)
   setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))
  }
  function pinState(id:string){
   setSelected(id===shownSession?.active?'':id)
-  setGraphOpen(true)
+  selectDock('graph')
   setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))
-  requestAnimationFrame(()=>graph.current?.scrollIntoView({block:'start',behavior:preferredScrollBehavior()}))
  }
  function showGraph(index=-1){
   locateState(index)
-  requestAnimationFrame(()=>graph.current?.scrollIntoView({block:'start',behavior:preferredScrollBehavior()}))
  }
  useEffect(()=>{
   if(tab==='flow'&&graphOpen&&!selected&&shownSession?.active&&active(shownSession.status)){
@@ -294,6 +304,36 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
  const preparingName=plan?.reference&&(plan.kind==='tree'?taskLabels[plan.reference]:machines.find(item=>item.id===plan.reference)?.name)
  const controlName=runName(controlled)||preparingName||plan?.reference
  const showingTarget=activity.flow?tab==='flow'&&shownSession?.id===activity.flow.id:activity.task?tab==='tree'&&activity.task.task_run_id===taskId:false
+ const panes:{id:DockTab;label:string;content:React.ReactNode}[]=[]
+ if(graphAvailable&&machine)panes.push({id:'graph',label:t('状态图'),content:<section className="runtime-graph-section">
+  <div className="runtime-graph-nav">
+   <strong>{path.map(id=>states.find(item=>item.id===id)?.label||id).join(' → ')||machine.name}</strong>
+   {shownSession?.active&&historyEvent<0&&<button onClick={()=>showGraph()}>{t(tab==='history'?'定位最终状态':selected?'回到当前步骤':'定位当前状态')}</button>}
+  </div>
+  {tab==='history'&&shownSession&&!active(shownSession.status)&&<EventReview run={shownSession} index={historyEvent} onSelect={locateState}/>}
+  <div className="run-flow-view hsm-workbench runtime-flow-graph">
+   <HsmCanvas key={shownSession?.id||machine.id} viewKey={'runtime:'+robotId+':'+dockScope}
+    readOnly states={states as any} transitions={machine.document.transitions}
+    layout={machine.layout?.positions?machine.layout:{...machine.layout,positions:{}}} scope={machine.document.initial}
+    selected={selected||shownSession?.active||''} onSelect={id=>{setSelected(id);if(historyEvent>=0&&id!==path.at(-1))setReview(null)}}
+    onMove={()=>{}} onReset={()=>{}} activePath={path} runtime={tab==='history'?null:shownSession}
+    viewingHistory={tab==='history'} taskLabels={taskLabels} reveal={reveal}/>
+  </div>
+  {selectedState&&<div className="runtime-selected-state">
+   <strong>{selectedState.label}</strong><button onClick={()=>openState(selectedState.id)}>{t('在编排中打开')}</button>
+   <p>{machine.layout?.runtime_view?.states?.[selectedState.id]?.description}</p>
+   {(['entry','do','exit'] as const).map(phase=><p key={phase}>{t(phase==='entry'?'进入时':phase==='do'?'状态期间':'离开时')} · {taskLabels[selectedState[phase]]||selectedState[phase]||t('未设置行为')}</p>)}
+  </div>}
+ </section>})
+ if(artifactRun)panes.push({id:'artifacts',label:t('运行附件'),content:<RunArtifacts client={client} run={artifactRun}/>})
+ if(treeAvailable&&task)panes.push({id:'tree',label:t('行为树视图'),content:<div className="runtime-tree-pane"><RuntimeTree task={task} language={language}/></div>})
+ if((graphAvailable||artifactRun)&&inspectedBehavior)panes.push({id:'details',label:t('任务详情'),content:<section key={inspectedBehavior.id} className="runtime-detail">
+  <strong>{taskLabels[inspectedBehavior.reference]||inspectedBehavior.reference}</strong>
+  <Feedback feedback={inspectedBehavior.feedback}/>
+  {inspectedBehavior.error&&<p className="runtime-error">{inspectedBehavior.error.reason||String(inspectedBehavior.error)}</p>}
+  {inspectedBehavior.task_run_id&&task&&task.task_run_id===inspectedBehavior.task_run_id&&<div className="runtime-tree-pane"><RuntimeTree task={task} language={language}/></div>}
+  <DisclosureCard title={t('任务原始数据')}><pre>{JSON.stringify(inspectedBehavior,null,2)}</pre></DisclosureCard>
+ </section>})
  const compact=!!(activity.canCancel||preparing||stopping||deploymentBusy)
  return <div className="run-console runtime-console-v2">
   <header className="run-console-header">
@@ -316,10 +356,12 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
     {activity.blocked&&!showingTarget&&<button onClick={showActivity}>{t('查看活动执行')}</button>}
     {activity.canCancel&&<button data-motion="none" disabled={busy||busyStage} title={t('取消活动任务并保留子系统')} onClick={()=>void action(cancel)}><Icon name="stop"/>{t('取消运行')}</button>}
     <button data-motion="none" disabled={stopping||!canStop} onClick={()=>void stopAll()}>{t(stopping?'正在停止':'停止工作流与子系统')}</button>
+    {!!panes.length&&<button ref={dockToggle} aria-pressed={dockOpen} title={t('运行对照')} onClick={()=>setDockOpen(!dockOpen)}><Icon name="panel-right"/>{t('运行对照')}</button>}
     {!compact&&<button onClick={()=>onNavigate('editor')}>{t('返回编排')}</button>}
    </div>
    {message&&<span className="runtime-notice" role="status">{message}</span>}
   </header>
+  <RuntimeDock panes={panes} current={pane} visible={!!panes.length&&dockOpen} scope={dockScope} onSelect={selectDock} onClose={hideDock}>
   <div ref={scroll} className="runtime-main-scroll" tabIndex={0} aria-label={t('运行内容')}>
    <div className="runtime-workspace">
     {connectionError&&<p className="runtime-connection-note" role="status">{connectionError}</p>}
@@ -353,22 +395,17 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
     {tab!=='history'&&!reference&&!(tab==='tree'&&task)?null:tab==='tree'?<>
      <DisclosureCard title={t('最近任务')} count={taskRuns.length} summary={task?.name||t('选择任务查看冻结的执行内容')}><div className="runtime-run-picker">{[...taskRuns].reverse().map(run=><button key={run.task_run_id} aria-pressed={taskId===run.task_run_id} onClick={()=>selectRecord(run.task_run_id)}><strong>{run.name}</strong><span>{t(runtimeStatusNames[run.state]||run.state)}</span></button>)}</div></DisclosureCard>
      <TaskOverview task={(preparing&&!stopping)||failedPreparation||preparationCancelled?null:task} preparing={preparing&&!stopping} stopping={stopping} failedPreparation={failedPreparation} preparationCancelled={preparationCancelled} deployment={displayedDeployment} job={stopping?null:currentJob} now={now}/>
-     {task&&<>{!activity.canCancel&&<StopRecovery key={task.task_run_id} client={client} run={task} onRecovered={()=>{void taskDetail.refresh();void taskStatus.refresh();window.dispatchEvent(new Event('agro:ros:refresh'))}}/>}<DisclosureCard title={t('行为树视图')} summary={t('查看节点状态、子树与执行数据')}><div className="runtime-tree-pane"><RuntimeTree task={task} language={language}/></div></DisclosureCard><DisclosureCard title={t('任务原始数据')}><pre>{JSON.stringify(task,null,2)}</pre></DisclosureCard></>}
+     {task&&<>{!activity.canCancel&&<StopRecovery key={task.task_run_id} client={client} run={task} onRecovered={()=>{void taskDetail.refresh();void taskStatus.refresh();window.dispatchEvent(new Event('agro:ros:refresh'))}}/>}<DisclosureCard title={t('任务原始数据')}><pre>{JSON.stringify(task,null,2)}</pre></DisclosureCard></>}
     </>:tab==='history'&&showRecords?<div className="runtime-records"><Records client={client} observation={observation} language={language} changed={async()=>{}}/></div>:<>
      {tab==='history'&&!history?<div className="runtime-empty"><h2>{t(flowDetail.stale||records.stale?'运行记录待刷新':historyId||!records.ready?'正在读取运行记录':flowRuns.length?'选择一条运行记录':'尚无流程运行记录')}</h2><p>{t('历史视图使用执行时保存的定义与数据')}</p></div>:<>
       <FlowOverview run={preparing&&!stopping&&tab==='flow'?null:shownSession} machine={preparing&&!stopping&&tab==='flow'?machines.find(item=>item.id===flowId):machine} taskLabels={taskLabels} preparing={preparing&&!stopping&&tab==='flow'} stopping={stopping&&tab==='flow'} failedPreparation={failedPreparation} preparationCancelled={preparationCancelled} deployment={tab==='history'?null:displayedDeployment} job={stopping?null:currentJob} now={now} historical={tab==='history'} onInspect={inspectBehavior} onOpenState={openState} onLocate={pinState}/>
       {shownSession&&!activity.canCancel&&<StopRecovery key={shownSession.id} client={client} run={shownSession} onRecovered={()=>{if(tab==='history')void flowDetail.refresh();void flowStatus.refresh();window.dispatchEvent(new Event('agro:ros:refresh'))}}/>}
-      {shownSession&&<RunArtifacts client={client} run={shownSession}/>}
       {shownSession&&!active(shownSession.status)&&lastFeedback&&<DisclosureCard title={t('最近任务反馈')} summary={taskLabels[lastFeedback.reference]||lastFeedback.reference}>
        <Feedback feedback={lastFeedback.feedback}/>
       </DisclosureCard>}
-      {machine&&<section ref={graph} className="runtime-graph-section"><DisclosureCard title={t('状态图')} open={graphOpen} onOpenChange={setGraphOpen} summary={path.map(id=>states.find(item=>item.id===id)?.label||id).join(' → ')||machine.name} actions={shownSession?.active&&historyEvent<0&&<button onClick={()=>showGraph()}>{t(tab==='history'?'定位最终状态':selected?'回到当前步骤':'定位当前状态')}</button>}>
-       {tab==='history'&&shownSession&&!active(shownSession.status)&&<EventReview run={shownSession} index={historyEvent} onSelect={locateState}/>}
-       <div className="run-flow-view hsm-workbench runtime-flow-graph"><HsmCanvas key={shownSession?.id||machine.id} readOnly states={states as any} transitions={machine.document.transitions} layout={machine.layout?.positions?machine.layout:{...machine.layout,positions:{}}} scope={machine.document.initial} selected={selected||shownSession?.active||''} onSelect={id=>{setSelected(id);if(historyEvent>=0&&id!==path.at(-1))setReview(null)}} onMove={()=>{}} onReset={()=>{}} activePath={path} runtime={tab==='history'?null:shownSession} viewingHistory={tab==='history'} taskLabels={taskLabels} reveal={reveal}/></div>{selectedState&&<div className="runtime-selected-state"><strong>{selectedState.label}</strong><button onClick={()=>openState(selectedState.id)}>{t('在编排中打开')}</button><p>{machine.layout?.runtime_view?.states?.[selectedState.id]?.description}</p>{(['entry','do','exit'] as const).map(phase=><p key={phase}>{t(phase==='entry'?'进入时':phase==='do'?'状态期间':'离开时')} · {taskLabels[selectedState[phase]]||selectedState[phase]||t('未设置行为')}</p>)}</div>}</DisclosureCard></section>}
       {!(preparing&&!stopping&&tab==='flow')&&<FlowBranches run={shownSession} machine={machine}/>}
       {shownSession&&<><RuntimeTimeline key={shownSession.id} run={shownSession} states={states} selectedIndex={historyEvent} onSelect={tab==='history'&&!active(shownSession.status)?showGraph:undefined}/>
-       <DisclosureCard title={t('行为明细')} count={relevantBehaviors.length} summary={t('每次任务执行的状态、耗时与原始反馈')}><div className="runtime-behavior-list">{relevantBehaviors.map(behavior=><article key={behavior.id}><div><strong>{states.find(item=>item.id===behavior.state_id)?.label||behavior.state_id} · {t(behavior.phase==='entry'?'进入时':behavior.phase==='exit'?'离开时':'状态期间')}</strong><span>{taskLabels[behavior.reference]||behavior.reference}</span><small>{t(runtimeStatusNames[behavior.status]||behavior.status)} · {elapsedText(behavior.started_at,behavior.finished_at||(active(behavior.status)?undefined:behavior.updated_at||''),now,t('未记录时间'))}</small></div><button onClick={()=>inspectBehavior(behavior)}>{t('查看任务详情')}</button></article>)}</div></DisclosureCard>
-       {inspectedBehavior&&<div ref={details}><DisclosureCard key={inspectedBehavior.id} title={t('所选任务详情')} defaultOpen summary={taskLabels[inspectedBehavior.reference]||inspectedBehavior.reference}><Feedback feedback={inspectedBehavior.feedback}/>{inspectedBehavior.error&&<p className="runtime-error">{inspectedBehavior.error.reason||String(inspectedBehavior.error)}</p>}{inspectedBehavior.task_run_id&&task&&task.task_run_id===inspectedBehavior.task_run_id&&<div className="runtime-tree-pane"><RuntimeTree task={task} language={language}/></div>}<pre>{JSON.stringify(inspectedBehavior,null,2)}</pre><button onClick={()=>setInspected(null)}>{t('关闭任务详情')}</button></DisclosureCard></div>}
+       <DisclosureCard defaultOpen={tab==='flow'&&relevantBehaviors.length>0} title={t('行为明细')} count={relevantBehaviors.length} summary={t('每次任务执行的状态、耗时与原始反馈')}><div className="runtime-behavior-list">{relevantBehaviors.map(behavior=><article key={behavior.id}><div><strong>{states.find(item=>item.id===behavior.state_id)?.label||behavior.state_id} · {t(behavior.phase==='entry'?'进入时':behavior.phase==='exit'?'离开时':'状态期间')}</strong><span>{taskLabels[behavior.reference]||behavior.reference}</span><small>{t(runtimeStatusNames[behavior.status]||behavior.status)} · {elapsedText(behavior.started_at,behavior.finished_at||(active(behavior.status)?undefined:behavior.updated_at||''),now,t('未记录时间'))}</small></div><button onClick={()=>inspectBehavior(behavior)}>{t('查看任务详情')}</button></article>)}</div></DisclosureCard>
        {editable&&<DisclosureCard title={t('发送事件')} summary={t('需要人工事件或变量输入时使用')}><div className="runtime-event-controls"><label className="field"><span>{t('事件名称')}</span><input value={event} onChange={e=>setEvent(e.target.value)}/></label><label className="field"><span>{t('事件变量 JSON')}</span><textarea value={variables} onChange={e=>setVariables(e.target.value)} rows={3}/></label><button disabled={!event||busy} onClick={()=>void action(async()=>{if(!await sameFlow(shownSession.id))return;const value=JSON.parse(variables);if(!value||Array.isArray(value)||typeof value!=='object')throw Error(t('变量需要 JSON 对象'));await client.request('/state-machines/event','POST',{event,variables:value});setMessage(t('事件已提交'))})}>{t('发送事件')}</button></div></DisclosureCard>}
        <DisclosureCard title={t(tab==='history'?'结束时的变量':'当前变量')} count={Object.keys(shownSession.variables||{}).length}><pre>{JSON.stringify(shownSession.variables||{},null,2)}</pre></DisclosureCard>
        <DisclosureCard title={t('流程原始数据')} summary={t('查看保存定义、事件与执行上下文')}><pre>{JSON.stringify(shownSession,null,2)}</pre></DisclosureCard>
@@ -377,6 +414,7 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
     </>}
    </div>
   </div>
+  </RuntimeDock>
  </div>
 }
 function TaskOverview({task,preparing,stopping,failedPreparation,preparationCancelled,deployment,job,now}:{task:Json|null;preparing:boolean;stopping:boolean;failedPreparation:boolean;preparationCancelled:boolean;deployment:Json|null;job:Json|null;now:number}){

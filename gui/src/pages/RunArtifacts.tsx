@@ -156,10 +156,17 @@ function Gallery({client,base}:{client:ApiClient;base:string}){
  </section>
 }
 
+function hasEnded(run:Json){
+ return ['SUCCEEDED','FAILED','CANCELED','STOPPED','UNKNOWN'].includes(run.status)
+}
+
+export function canShowArtifacts(run:Json){
+ return !!(run.id&&run.definition?.layout?.runtime_view?.artifacts&&(hasEnded(run)||run.variables?.manifest))
+}
+
 export default function RunArtifacts({client,run}:{client:ApiClient;run:Json}){
- const terminal=['SUCCEEDED','FAILED','CANCELED','STOPPED','UNKNOWN'].includes(run.status)
- const manifest=run.variables?.manifest
- if(!run.id||!run.definition?.layout?.runtime_view?.artifacts||(!terminal&&!manifest))return null
+ if(!canShowArtifacts(run))return null
+ const manifest=run.variables?.manifest,terminal=hasEnded(run)
  const base='/studio/flow-runs/'+encodeURIComponent(run.id)+'/artifacts'
  return <Gallery key={JSON.stringify([run.id,manifest,terminal])} client={client} base={base}/>
 }
