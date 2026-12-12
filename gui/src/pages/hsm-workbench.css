@@ -207,7 +207,8 @@
 .atil-shell .hsm-editor .wb-shared-behavior>.wb-open-shared{grid-column:1/-1;padding-inline:2px}
 .atil-shell .hsm-editor .wb-shared-behavior>button:not(.wb-open-shared){font-size:12px;color:var(--accent);padding:3px}
 .atil-shell .hsm-editor .wb-shared-behavior>span{font-size:12px}
-.atil-shell .hsm-editor .wb-node-summary text{font-size:16px;fill:var(--muted)}
-.atil-shell .hsm-editor .wb-node-summary text+text{font-size:16px;fill:var(--text)}
-.atil-shell .hsm-editor .wb-node.is-overview .wb-node-task,.atil-shell .hsm-editor .wb-node.is-overview .wb-node-phase{font-size:14px}
-.atil-shell .hsm-editor .wb-node.is-overview .wb-container-caption{font-size:13px}
+.hsm-editor .wb-node.is-compact:not(:hover):not(:focus-within):not(.is-executing) .wb-node-summary{display:block;fill:var(--text)}
+.hsm-editor .wb-node.is-compact:not(:hover):not(:focus-within) .wb-node-behavior:not(.is-executing){opacity:0;pointer-events:none}
+.atil-shell .hsm-editor .wb-node.is-compact .wb-node-task{font-size:17px;fill:var(--text)}
+.atil-shell .hsm-editor .wb-node.is-compact .wb-node-phase{font-size:15px;font-family:inherit;fill:var(--muted)}
+.atil-shell .hsm-editor .wb-node.is-compact .wb-container-caption{font-size:15px}
