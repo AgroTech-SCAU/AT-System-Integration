@@ -1,10 +1,14 @@
 import type {Json} from './shared'
 
 export const active=(state?:string)=>['ACCEPTED','RUNNING','CANCELING','ENTERING','TRANSITIONING','STOPPING'].includes(state||'')
-const taskNeedsReview=(task:Json)=>task.state==='UNKNOWN'||task.stop_confirmed===false
-export const flowNeedsReview=(flow:Json)=>flow.status==='UNKNOWN'||flow.stop_confirmed===false||
+// An active operation starts UNCONFIRMED and can only confirm stopping once it settles
+export const unresolvedStop=(operation:Json)=>operation.stop_state==='UNCONFIRMED'&&
+ ['SUCCEEDED','FAILED','CANCELED','STOPPED','UNKNOWN'].includes(operation.state)
+const taskNeedsReview=(task:Json)=>task.state==='UNKNOWN'||(!active(task.state)&&task.stop_confirmed===false)||
+ (task.operations||[]).some(unresolvedStop)
+export const flowNeedsReview=(flow:Json)=>flow.status==='UNKNOWN'||(!active(flow.status)&&flow.stop_confirmed===false)||
  (flow.behaviors||[]).some((behavior:Json)=>behavior.status==='UNKNOWN')||
- (flow.operations||[]).some((operation:Json)=>operation.stop_state==='UNCONFIRMED')
+ (flow.operations||[]).some(unresolvedStop)
 
 // Execution controls follow live summaries, independently of the record on screen.
 export function runtimeActivity(session:Json|null,tasks:Json[]){
