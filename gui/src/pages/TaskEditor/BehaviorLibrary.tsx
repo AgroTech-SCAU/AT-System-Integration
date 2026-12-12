@@ -5,6 +5,7 @@ import {useState} from 'react'
 import {useLocale} from '../../locale'
 import type {Json} from '../shared'
 import Icon from './WorkbenchIcon'
+import {totalNodeCount} from './editor'
 
 type Props = {
  items:Json[];busy:boolean;loaded:boolean;error:React.ReactNode
@@ -28,7 +29,7 @@ export default function BehaviorLibrary({items,busy,loaded,error,onOpen,onCreate
   <div className="bw-assets-search"><Icon name="search"/><input aria-label={t('搜索行为树或使用位置')} placeholder={t('搜索行为树或使用位置')} value={query} onChange={event=>setQuery(event.target.value)}/><span>{items.length}</span></div>
   <div className="bw-assets-list">
    {filtered.map(item=><motion.article layoutId={"behavior-card-"+item.id} transition={springs.panel} className="bw-asset-row" key={item.id}>
-    <button className="bw-asset-open" onClick={()=>onOpen(item)} disabled={busy}><Icon name="tree"/><span><strong>{item.name}</strong><small>{t('{0} 个节点',{0:Object.values(item.document?.trees||{}).reduce((count:number,tree:any)=>count+Object.keys(tree.nodes).length,0)})}</small></span><Icon name="chevron"/></button>
+    <button className="bw-asset-open" onClick={()=>onOpen(item)} disabled={busy}><Icon name="tree"/><span><strong>{item.name}</strong><small>{t('共 {0} 个节点',{0:totalNodeCount(item.document)})}</small></span><Icon name="chevron"/></button>
     <div className="bw-asset-uses">{item.uses?.length?<details><summary>{t('{0} 处使用',{0:item.uses.length})}</summary>{item.uses.map((use:Json,index:number)=><span key={index}>{use.machine_name} / {use.state_name} / {phases[use.phase]}</span>)}</details>:<span>{t('尚未关联状态')}</span>}</div>
     <div className="bw-asset-actions"><button disabled={busy||!item.id.startsWith('draft_')} onClick={()=>open('rename',item)}>{t('重命名')}</button><button disabled={busy} onClick={()=>open('copy',item)}><Icon name="copy"/>{t('复制')}</button><button disabled={busy||!!item.uses?.length} title={item.uses?.length?t('解除状态关联后可删除'):t('删除行为树')} onClick={()=>open('delete',item)}><Icon name="trash"/>{t('删除')}</button></div>
    </motion.article>)}

@@ -1,4 +1,7 @@
 export const english: Record<string, string> = {
+  "当前树 {0} · 全部 {1} 个节点": "This tree {0} · {1} nodes total",
+  "共 {0} 个节点": "{0} nodes total",
+  "返回 {0}": "Back to {0}",
   "展开导航": "Expand sidebar",
   "收起导航": "Collapse sidebar",
   "搜索功能": "Search Studio",

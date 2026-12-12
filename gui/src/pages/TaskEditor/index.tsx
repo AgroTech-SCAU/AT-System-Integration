@@ -6,12 +6,12 @@ import {AnimatePresence, motion} from 'motion/react'
 import {springs, fade, PresenceLayer} from '../../motion'
 import ComposerPane from '../ComposerPane'
 import {useLocale} from '../../locale'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {Field} from '../../components/Foundation'
 import {ApiError} from '../../api'
 import WorkflowPreparation,{useWorkflowPreparation} from '../WorkflowPreparation'
 import {ErrorFields,JsonInputDraftContext,durableIntent,finishIntent,type Json,type PageProps} from '../shared'
-import {clone,copyFragment,duplicate,nodeId,positions,remove,reparent,parentOf,pasteFragment,includeSubtrees,restoreSubtrees,translateBranch,orderSibling,canReferenceTree,type EditorValue,type Fragment} from './editor'
+import {totalNodeCount,clone,copyFragment,duplicate,nodeId,positions,remove,reparent,parentOf,pasteFragment,includeSubtrees,restoreSubtrees,translateBranch,orderSibling,canReferenceTree,type EditorValue,type Fragment} from './editor'
 import TreeCanvas from './TreeCanvas'
 import TreeOutline from './TreeOutline'
 import RuntimeTree from './RuntimeTree'
@@ -23,6 +23,7 @@ import Icon from './WorkbenchIcon'
 import type {Workspace} from '../../types'
 import './behavior-workbench.css'
 
+type CallSite={treeId:string;nodeId:string;expanded:string[];scrollTop:number;inspector:boolean}
 type Props=PageProps&{configured?:boolean;onNavigate?:(page:Workspace)=>void;requestedDefinition?:string;requestKey?:number;browseKey?:number;owner?:{machine_id?:string;state_id:string;phase:string};onRememberReference?:(reference:string)=>void;onBound?:(reference:string)=>void;onBack?:()=>void;contextLabel?:string;studioLocation?:StudioLocation}
 function useWorkbenchOperation(){
  const [busy,setBusy]=useState(false),[phase,setPhase]=useState(''),[error,assignError]=useState<unknown>(null),locked=useRef(false),controller=useRef<AbortController|null>(null),alive=useRef(true)
@@ -46,7 +47,7 @@ export default function TaskEditor({client,observation,language,changed,configur
  const [transitionId,setTransitionId]=useState('')
  const [library,setLibrary]=useState<Json[]>([]),[showLibrary,setShowLibrary]=useState(true)
  const [inspectorOpen,showInspector]=useState(()=>window.matchMedia('(min-width:1101px)').matches),[libraryTab,setLibraryTab]=useState<'nodes'|'structure'>('nodes'),[inspectorTab,setInspectorTab]=useState<'node'|'task'>('node'),[diagnosticsOpen,setDiagnosticsOpen]=useState(false),[paletteOpen,setPaletteOpen]=useState(false),[quickSearch,setQuickSearch]=useState(''),[commandIndex,setCommandIndex]=useState(0),[extractOpen,setExtractOpen]=useState(false),[layoutKey,setLayoutKey]=useState(0),[loaded,setLoaded]=useState(false)
- const root=useRef<HTMLDivElement>(null),history=useRef<{past:EditorValue[];future:EditorValue[]}>({past:[],future:[]}),taskIntent=useRef<string|null>(null),dirtyRef=useRef(false),op=useWorkbenchOperation(),reader=useRef(0),editSequence=useRef(0),lastEdit=useRef({key:'',time:0}),clipboard=useRef<Fragment|null>(null),externalRequest=useRef(''),insertion=useRef<{parent:string;before?:string}|null>(null),treePath=useRef<string[]>([]),returnFocus=useRef<HTMLElement|null>(null)
+ const root=useRef<HTMLDivElement>(null),history=useRef<{past:EditorValue[];future:EditorValue[]}>({past:[],future:[]}),taskIntent=useRef<string|null>(null),dirtyRef=useRef(false),op=useWorkbenchOperation(),reader=useRef(0),editSequence=useRef(0),lastEdit=useRef({key:'',time:0}),clipboard=useRef<Fragment|null>(null),externalRequest=useRef(''),insertion=useRef<{parent:string;before?:string}|null>(null),treePath=useRef<CallSite[]>([]),restoreCall=useRef<CallSite|null>(null),returnFocus=useRef<HTMLElement|null>(null)
  const [available,setAvailable]=useState(0),[libraryOpen,setLibraryOpen]=useState(true)
  const [preferredPane,setPreferredPane]=useState<'library'|'inspector'>('inspector')
  const narrow=available>0&&available<640,compact=available>0&&available<888
@@ -92,6 +93,7 @@ export default function TaskEditor({client,observation,language,changed,configur
   if(!pendingStudioLocation||!value||showLibrary)return
   const request=pendingStudioLocation
   const target=request.subtreeId&&value.document.trees[request.subtreeId]?request.subtreeId:request.nodeId?Object.keys(value.document.trees).find(id=>!!value.document.trees[id].nodes[request.nodeId!])||value.document.main_tree_id:value.document.main_tree_id
+  if(target!==treeId)treePath.current=[]
   setTreeId(target);setSelected(request.nodeId&&value.document.trees[target].nodes[request.nodeId]?request.nodeId:value.document.trees[target].root_id)
   setInspectorTab('node');setInspectorOpen(true);if(request.section==='diagnostics')setDiagnosticsOpen(true)
   setPendingStudioLocation(null)
@@ -126,6 +128,8 @@ export default function TaskEditor({client,observation,language,changed,configur
  useEffect(()=>{const refresh=()=>{void load().catch(op.setError)};window.addEventListener('agro:trees:refresh',refresh);return()=>window.removeEventListener('agro:trees:refresh',refresh)},[client])
  function choose(next:Json,published:Json[]=definitions){
   jsonDrafts.current.clear();setJsonEpoch(epoch=>epoch+1)
+  if(currentDraft.current?.id!==next.id)setLibraryTab(totalNodeCount(next.document)>1?'structure':'nodes')
+  restoreCall.current=null
   setShowLibrary(false);setTask(null);setTaskId('');taskIntent.current=null;setDraft(next);setValue({name:next.name||next.layout?.labels?.[next.document.trees[next.document.main_tree_id]?.root_id]||t('未命名行为树'),document:structuredClone(next.document),layout:{positions:{},labels:{},collapsed:[],zoom:1,...structuredClone(next.layout)},parameters:structuredClone(next.parameters||{})});setTreeId(next.document.main_tree_id);setSelected(next.document.trees[next.document.main_tree_id]?.root_id||'');setDirty(false);dirtyRef.current=false;setDiagnostics(next.validation?.diagnostics||[]);setCheckFeedback(null);setDefinition(published.find(item=>item.id===next.published)||null);setXml('');setProposal(null);setExtractOpen(false);treePath.current=[];history.current={past:[],future:[]};editSequence.current++;lastEdit.current={key:'',time:0}
  }
  async function openBehavior(reference:string){
@@ -166,7 +170,7 @@ export default function TaskEditor({client,observation,language,changed,configur
  function undo(redo=false){
   if(!value||readonly)return
   const from=redo?history.current.future:history.current.past,to=redo?history.current.past:history.current.future,next=from.pop()
-  if(next){to.push(clone(value));const restored=next.document.trees[treeId]?treeId:next.document.main_tree_id;setTreeId(restored);setSelected(next.document.trees[restored].nodes[selected]?selected:next.document.trees[restored].root_id);setProposal(null);setValue(next);setDirty(true);dirtyRef.current=true;setCheckFeedback(null);editSequence.current++;lastEdit.current={key:'',time:0}}
+  if(next){to.push(clone(value));const restored=next.document.trees[treeId]?treeId:next.document.main_tree_id;if(restored!==treeId)treePath.current=[];setTreeId(restored);setSelected(next.document.trees[restored].nodes[selected]?selected:next.document.trees[restored].root_id);setProposal(null);setValue(next);setDirty(true);dirtyRef.current=true;setCheckFeedback(null);editSequence.current++;lastEdit.current={key:'',time:0}}
  }
  const tree=value?.document.trees[treeId],node=tree?.nodes[selected],readonly=!!draft?.document.readonly
  const groups=[['tasks',t('任务')],['control',t('执行组织')],['conditions',t('条件判断')],['loops',t('重复与限时')],['subtrees',t('子树')],['helpers',t('辅助节点')]]
@@ -212,7 +216,7 @@ export default function TaskEditor({client,observation,language,changed,configur
   const key=invalidJsonKey(),field=root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
   if(!key&&!field)return
   setView('edit');setInspectorOpen(true)
-  if(key){const [kind,tree,node]=key.split(':');if(kind==='port'){setTreeId(tree);setSelected(node);setInspectorTab('node')}else setInspectorTab('task')}
+  if(key){const [kind,tree,node]=key.split(':');if(kind==='port'){if(tree!==treeId)treePath.current=[];setTreeId(tree);setSelected(node);setInspectorTab('node')}else setInspectorTab('task')}
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
    const target=(key?Array.from(root.current?.querySelectorAll<HTMLElement>('[data-json-draft-key]')||[]).find(item=>item.dataset.jsonDraftKey===key):null)||root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
    if(!target)return
@@ -277,10 +281,49 @@ export default function TaskEditor({client,observation,language,changed,configur
    const id=pasteFragment(target,copied,parent,v.layout,models.nodes);setSelected(id)
   })
  }
- function openTree(id:string){if(!value?.document.trees[id])return;treePath.current.push(treeId);setTreeId(id);setSelected(value.document.trees[id].root_id);setInspectorTab('node')}
- function openNode(id:string){const item=tree?.nodes[id];if(item?.registration_id==='SubTree')openTree(item.attributes.ID);else{setSelected(id);setInspectorOpen(true);setInspectorTab('node')}}
+ const caller=treePath.current.at(-1)
+ const callerLabel=caller&&value?.document.trees[caller.treeId]?.nodes[caller.nodeId]?.attributes?.ID===treeId?
+  caller.treeId+' · '+(value.layout.labels[caller.nodeId]||caller.nodeId):''
+ function openNode(id:string){
+  const item=tree?.nodes[id]
+  if(item?.registration_id!=='SubTree'){setSelected(id);setInspectorOpen(true);setInspectorTab('node');return}
+  const target=item.attributes.ID,subtree=value?.document.trees[target]
+  if(!subtree||target===treeId)return
+  const panel=selected===id&&hasInspector&&inspectorTab==='node'?root.current?.querySelector<HTMLElement>('.bw-inspector-scroll'):null
+  const expanded=Array.from(panel?.querySelectorAll<HTMLElement>('[data-port-name]')||[])
+   .filter(field=>field.querySelector(':scope > .disclosure-card.is-open')).map(field=>field.dataset.portName!)
+  treePath.current.push({treeId,nodeId:id,expanded,scrollTop:panel?.scrollTop||0,inspector:!!panel})
+  setTreeId(target);setSelected(subtree.root_id);setInspectorTab('node')
+ }
+ function switchTree(id:string){
+  const target=value?.document.trees[id]
+  if(!target)return
+  const index=treePath.current.findIndex(item=>item.treeId===id)
+  const visit=index>=0?treePath.current[index]:null
+  treePath.current=treePath.current.slice(0,Math.max(0,index))
+  const restore=visit&&target.nodes[visit.nodeId]?visit:null
+  restoreCall.current=restore
+  setTreeId(id);setSelected(restore?.nodeId||target.root_id)
+  if(restore){setInspectorTab('node');if(restore.inspector)setInspectorOpen(true)}
+ }
+ useLayoutEffect(()=>{
+  const visit=restoreCall.current
+  if(!visit||treeId!==visit.treeId||selected!==visit.nodeId)return
+  restoreCall.current=null
+  const panel=root.current?.querySelector<HTMLElement>('.bw-inspector-scroll')
+  if(!panel||!visit.inspector)return
+  const fields=Array.from(panel.querySelectorAll<HTMLElement>('[data-port-name]')).filter(field=>visit.expanded.includes(field.dataset.portName!))
+  for(const field of fields)field.querySelector<HTMLButtonElement>('.disclosure-card-toggle[aria-expanded="false"]')?.click()
+  const frame=requestAnimationFrame(()=>{
+   panel.scrollTop=visit.scrollTop
+   // Leave space for an expanded input as its disclosure opens
+   if(fields.length===1&&fields[0].getBoundingClientRect().top>panel.getBoundingClientRect().bottom-200)
+    fields[0].scrollIntoView({block:'center',behavior:'instant'})
+  })
+  return()=>cancelAnimationFrame(frame)
+ },[treeId,selected])
  function openPalette(parent=selected,before?:string){returnFocus.current=document.activeElement as HTMLElement;insertion.current={parent:parent||tree?.root_id,before};setQuickSearch('');setCommandIndex(0);setPaletteOpen(true)}
- function locate(issue:Json){if(issue.tree_id&&value?.document.trees[issue.tree_id])setTreeId(issue.tree_id);if(issue.editor_id)setSelected(issue.editor_id);setInspectorTab('node');setInspectorOpen(true)}
+ function locate(issue:Json){if(issue.tree_id&&issue.tree_id!==treeId&&value?.document.trees[issue.tree_id]){treePath.current=[];setTreeId(issue.tree_id)}if(issue.editor_id)setSelected(issue.editor_id);setInspectorTab('node');setInspectorOpen(true)}
  useEffect(()=>{
   function keydown(event:KeyboardEvent){
    if(event.defaultPrevented||isComposingKey(event)||!root.current||root.current.closest('[hidden],[inert]')||view!=='edit'||showLibrary)return
@@ -356,7 +399,9 @@ export default function TaskEditor({client,observation,language,changed,configur
     <button disabled={op.busy||readonly||!draft} onClick={()=>void op.run(t("保存草稿"),save)}>{t("保存")}</button><button disabled={op.busy||readonly||!draft} onClick={()=>void op.run(t("检查结构和数据"),checked)}><Icon name="check"/><span className="bw-tool-label">{t("校验")}</span></button>{onBound&&<button className="bw-publish" disabled={op.busy||readonly||!draft} onClick={()=>void op.run(t("保存状态行为"),async()=>{const saved=await save();if(saved)onBound(saved.id)})}>{t("保存并使用")}</button>}
    </div>
   </motion.header>
-  <div className="bw-documentbar"><div className="bw-breadcrumb">{contextLabel&&<><span>{contextLabel}</span><Icon name="chevron"/></>}{treePath.current.length>0&&<button onClick={()=>{const id=treePath.current.pop()!;setTreeId(id);setSelected(value!.document.trees[id].root_id)}}><Icon name="back"/></button>}<span>{t("行为树")}</span>{tree&&<><Icon name="chevron"/><select aria-label={t("当前子树")} value={treeId} onChange={event=>{treePath.current=[];setTreeId(event.target.value);setSelected(value!.document.trees[event.target.value].root_id)}}>{Object.keys(value!.document.trees).map(id=><option key={id}>{id}</option>)}</select></>}</div>
+  <div className="bw-documentbar"><div className="bw-breadcrumb">{contextLabel&&<><span>{contextLabel}</span><Icon name="chevron"/></>}{caller&&callerLabel?
+    <button className="bw-return-to-call" aria-label={t('返回 {0}',{0:callerLabel})} title={t('返回 {0}',{0:callerLabel})} onClick={()=>switchTree(caller.treeId)}><Icon name="back"/><span>{callerLabel}</span></button>:
+    <span>{t("行为树")}</span>}{tree&&<><Icon name="chevron"/><select aria-label={t("当前子树")} value={treeId} onChange={event=>switchTree(event.target.value)}>{Object.keys(value!.document.trees).map(id=><option key={id}>{id}</option>)}</select></>}</div>
    <div className="bw-view-toggle"><button aria-pressed={view==='edit'} onClick={()=>setView('edit')}>{t("编排")}</button><button aria-pressed={view==='run'} onClick={()=>setView('run')}>{t('试运行')}</button></div>
    <details className="bw-menu"><summary aria-label={t("文档操作")}><Icon name="more"/></summary><div className="bw-menu-content"><button disabled={!draft||readonly||op.busy} onClick={()=>void op.run(t("导出 XML"),exportXml)}>{t("导出 XML")}</button>{draft&&<button disabled={op.busy} onClick={()=>void op.run(t("重新加载"),async()=>{if(dirtyRef.current&&!await confirmDialog(t('重新加载将放弃尚未保存的修改'),'放弃修改并重新加载',true))return;choose(await client.request<Json>(`/trees/drafts/${draft.id}`));await load()})}>{t("重新加载草稿")}</button>}</div></details>
   </div>
@@ -379,7 +424,7 @@ export default function TaskEditor({client,observation,language,changed,configur
   </>:<div className="bw-empty"><Icon name="tree"/><h3>{t("从一个行为开始")}</h3><p>{t("连接机器人任务，编排执行顺序")}</p><button className="bw-publish" disabled={op.busy||!loaded} onClick={()=>void op.run(t("新建行为"),()=>create())}><Icon name="plus"/>{t("新建行为树")}</button></div>}
   {diagnosticsOpen&&<div className="bw-diagnostics"><header><strong>{diagnostics.length?t("{0} 项待处理", {0: diagnostics.length}):t("结构与数据")}</strong><button aria-label={t("关闭诊断")} onClick={()=>setDiagnosticsOpen(false)}><Icon name="close"/></button></header>{diagnostics.length?diagnostics.map((issue,index)=><button className="bw-diagnostic" key={index} onClick={()=>locate(issue)}><span className={issue.severity==='warning'?'bw-pending-dot':'bw-issue-dot'}/><span>{t(issue.reason)}</span><small>{issue.port||issue.tree_id}</small><Icon name="chevron"/></button>):<p>{t('未发现结构问题，运行前仍会检查执行条件')}</p>}<details><summary>{t("数据来源")}</summary><pre>{JSON.stringify(sources,null,2)}</pre></details></div>}
   <ErrorFields value={op.error}/>
-  <footer className="bw-statusbar"><button onClick={()=>setDiagnosticsOpen(!diagnosticsOpen)}><span className={diagnostics.some(issue=>issue.severity==='error')?'bw-issue-dot':diagnostics.length?'bw-pending-dot':'bw-status-dot'}/>{diagnostics.length?t("{0} 项待处理", {0: diagnostics.length}):checkFeedback?.ok?t("校验通过"):t("结构检查")}</button><span>{tree?t("{0} 个节点", {0: Object.keys(tree.nodes).length}):''}</span><span className="bw-status-end">{readonly?t('只读'):(dirty||hasInvalidJson)?t('未保存'):draft?t('已保存'):''}</span></footer>
+  <footer className="bw-statusbar"><button onClick={()=>setDiagnosticsOpen(!diagnosticsOpen)}><span className={diagnostics.some(issue=>issue.severity==='error')?'bw-issue-dot':diagnostics.length?'bw-pending-dot':'bw-status-dot'}/>{diagnostics.length?t("{0} 项待处理", {0: diagnostics.length}):checkFeedback?.ok?t("校验通过"):t("结构检查")}</button><span>{tree?t('当前树 {0} · 全部 {1} 个节点',{0:Object.keys(tree.nodes).length,1:totalNodeCount(value?.document)}):''}</span><span className="bw-status-end">{readonly?t('只读'):(dirty||hasInvalidJson)?t('未保存'):draft?t('已保存'):''}</span></footer>
   <AnimatePresence>{paletteOpen&&<PresenceLayer initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={fade} className="bw-popover-backdrop" onPointerDown={()=>setPaletteOpen(false)}><motion.div initial={{opacity:0,y:-5,scale:.99}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:-3,scale:.995}} transition={springs.quick} className="bw-command" role="dialog" aria-modal="true" aria-label={t("添加节点")} onKeyDown={trapDialog} onPointerDown={event=>event.stopPropagation()}><div className="bw-command-search"><Icon name="search"/><input autoFocus aria-label={t("查找要插入的节点")} placeholder={t("查找动作或流程节点")} value={quickSearch} onChange={event=>{setQuickSearch(event.target.value);setCommandIndex(0)}} onKeyDown={event=>{if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setCommandIndex(index=>Math.max(0,Math.min(quickChoices.length-1,index+(event.key==='ArrowDown'?1:-1))))}if(event.key==='Enter'&&quickChoices[commandIndex]){event.preventDefault();add(insertion.current?.parent,quickChoices[commandIndex].registration_id,insertion.current?.before);setPaletteOpen(false)}if(event.key==='Escape')setPaletteOpen(false)}}/><kbd>Esc</kbd></div><div className="bw-command-list">{quickChoices.map((choice,index)=><button id={`bw-command-item-${index}`} className={commandIndex===index?'is-highlighted':''} onPointerMove={()=>setCommandIndex(index)} key={choice.registration_id} onClick={()=>{add(insertion.current?.parent,choice.registration_id,insertion.current?.before);setPaletteOpen(false)}}><Icon name={choice.capability_id||choice.ros_task_id?'play':'tree'}/><div><span>{title(choice)}</span><small>{t(choice.description||group(choice))}</small></div><Icon name="plus"/></button>)}{!quickChoices.length&&<p>{t("没有匹配节点")}</p>}</div><footer>{insertion.current?.before?t("插入到当前连接"):t("添加到当前流程")}</footer></motion.div></PresenceLayer>}</AnimatePresence>
   <AnimatePresence>{extractOpen&&<PresenceLayer initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={fade} className="bw-popover-backdrop" onPointerDown={()=>setExtractOpen(false)}><motion.div initial={{opacity:0,y:8,scale:.985}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:5,scale:.99}} transition={springs.panel} className="bw-extract" role="dialog" aria-modal="true" aria-label={t("提取子树")} onKeyDown={trapDialog} onPointerDown={event=>event.stopPropagation()}><header><h3>{t("提取子树")}</h3><button aria-label={t("关闭")} onClick={()=>setExtractOpen(false)}><Icon name="close"/></button></header><p>{t("保留跨边界的数据输入与输出")}</p><Field label={t("子树标识")}><input autoFocus value={subtreeName} onChange={event=>{setSubtreeName(event.target.value);setProposal(null)}}/></Field>{proposal&&<div className="bw-extract-ports">{Object.entries(proposal.proposal||{}).map(([name,spec]:[string,any])=><div key={name}><strong>{name}</strong><span>{spec.direction} · {spec.type?.type||spec.type}</span></div>)}{!Object.keys(proposal.proposal||{}).length&&<p>{t("没有跨边界端口")}</p>}</div>}<footer><button onClick={()=>setExtractOpen(false)}>{t("取消")}</button><button className="bw-publish" disabled={op.busy||readonly||!subtreeName.trim()} onClick={()=>void op.run(proposal?t("提取子树"):t("分析数据边界"),proposal?confirmExtraction:previewExtraction)}>{proposal?t("确认提取"):t("检查端口")}</button></footer></motion.div></PresenceLayer>}</AnimatePresence>
  </div></JsonInputDraftContext.Provider>

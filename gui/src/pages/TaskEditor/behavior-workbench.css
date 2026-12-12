@@ -66,3 +66,12 @@
 .atil-shell .behavior-workbench .bw-library .bw-pane-tabs{gap:3px;padding-inline:8px}
 .atil-shell .behavior-workbench .bw-library .bw-pane-tabs>button{padding:6px}
 .atil-shell .behavior-workbench .bw-inspector-scroll .disclosure-card-content .field{margin-bottom:10px}
+
+.atil-shell .behavior-workbench .bw-breadcrumb .bw-return-to-call{display:flex;align-items:center;gap:6px;min-width:0;max-width:52%;padding:4px 8px;background:transparent;color:var(--accent);font-size:13px}
+.atil-shell .behavior-workbench .bw-return-to-call:hover{background:var(--hover)}
+.atil-shell .behavior-workbench .bw-return-to-call span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.atil-shell .behavior-workbench .bw-return-to-call .bw-icon{flex:none}
+@media(max-width:860px){
+ .atil-shell .bw-breadcrumb:has(.bw-return-to-call)>span:first-child,.atil-shell .bw-breadcrumb:has(.bw-return-to-call)>span:first-child+.bw-icon{display:none}
+ .atil-shell .behavior-workbench .bw-breadcrumb select{min-width:0}
+}
