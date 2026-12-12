@@ -61,6 +61,7 @@ function TaskWorkspaceContent(props:Props){
   async function back(){
     const epoch=++navigation.current
     if(!await requestNavigation('agro:studio:leave-task')||epoch!==navigation.current)return
+    setStudioLocation(context?.stateId?{page:'editor',machineId:context.machineId,stateId:context.stateId,phase:context.phase}:null)
     setTab('hsm');setContext(null)
   }
   const contextLabel=context?`${context.stateLabel} / ${t(phases[context.phase])}`:undefined

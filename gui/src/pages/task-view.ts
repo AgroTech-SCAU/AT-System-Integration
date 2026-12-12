@@ -6,7 +6,8 @@ export type TaskViewAnchor={field:string;offset:number;editor:number;inspector:n
 const part=(root:HTMLElement,selector:string)=>root.querySelector<HTMLElement>(selector)
 export function taskAnchor(root:HTMLElement,section:string):TaskViewAnchor{
  const active=document.activeElement
- const button=active instanceof HTMLElement&&root.contains(active)?active:null
+ const button=active instanceof HTMLElement&&root.contains(active)&&active.dataset.studioField?.startsWith('workspace-')?
+  active:taskField(root,'workspace-'+section)
  const editor=part(root,'.ros-editor')
  return {
   field:button?.dataset.studioField||'workspace-'+section,
@@ -15,8 +16,30 @@ export function taskAnchor(root:HTMLElement,section:string):TaskViewAnchor{
  }
 }
 
-export function taskField(root:HTMLElement,field:string){
+function taskField(root:HTMLElement,field:string){
  return part(root,'[data-studio-field="'+CSS.escape(field)+'"]')
+}
+
+export function fieldPath(control:HTMLElement){
+ const schema=control.closest<HTMLElement>('[data-schema-path]')
+ const scope=schema?.closest<HTMLElement>('[data-schema-root]')?.dataset.schemaRoot||'payload'
+ return schema?scope+'.'+schema.dataset.schemaPath:control.closest<HTMLElement>('[data-studio-field]')?.dataset.studioField
+}
+
+export function taskControl(root:HTMLElement,section:string,field?:string){
+ const area=part(root,'[data-task-section="'+CSS.escape(section)+'"]')
+ let target=field&&taskField(root,field)
+ if(!target&&field){
+  const [scope,...path]=field.split('.')
+  if(['payload','stop_payload','stop_observation'].includes(scope)){
+   const form=scope==='payload'?area:part(root,'[data-schema-root="'+scope+'"]')
+   target=form&&(part(form,'[data-schema-path="'+CSS.escape(path.join('.'))+'"]')||part(form,'.schema-field'))
+  }else target=taskField(root,scope)
+ }
+ const controls='input:not([type=hidden]),select,textarea,button'
+ if(target)return target.matches(controls)?target:part(target,controls)
+ if(!area)return null
+ return part(area,'[aria-invalid=true],.ros-port-row input,.schema-field input,textarea')||part(area,controls)
 }
 
 // Wait for the requested field, including any expanding panels above it

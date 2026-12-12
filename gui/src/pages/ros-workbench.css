@@ -67,7 +67,7 @@
 }
 
 /* Use the available workbench width in both the standalone and embedded editors */
-.ros-workbench .ros-workbench-body{grid-template-columns:clamp(185px,18%,245px) minmax(0,1fr) clamp(225px,22%,285px);grid-template-rows:minmax(0,1fr)}
+.ros-workbench .ros-workbench-body{grid-template-columns:clamp(222px,20%,258px) minmax(0,1fr) clamp(225px,22%,285px);grid-template-rows:minmax(0,1fr)}
 .ros-workbench[data-compact] .ros-workbench-body{grid-template-columns:minmax(0,1fr) 225px}
 .ros-workbench[data-narrow] .ros-workbench-body{grid-template-columns:minmax(0,1fr)}
 .ros-workbench-body>[hidden]{display:none!important}
@@ -80,7 +80,7 @@
 .ros-workbench .ros-save-state{display:inline-flex;white-space:nowrap;font-size:var(--studio-small,12px)}
 .ros-workbench .ros-save-state.unsaved{color:var(--accent)}
 .ros-workbench .ros-save-state.unsaved::before{content:'•';margin-right:5px}
-.ros-workbench .ros-task-row .ros-task-select{padding:9px 7px;align-items:center;width:auto}
+.ros-workbench .ros-task-row .ros-task-select{padding:9px 6px;gap:7px;align-items:center;width:auto}
 .ros-workbench .ros-task-row .ros-task-select strong{white-space:normal;overflow-wrap:anywhere;font-size:var(--studio-body,13px);line-height:1.45}
 .ros-workbench .ros-task-row.selected{box-shadow:inset 3px 0 var(--accent);background:var(--tint)}
 .ros-workbench .ros-task-row.selected strong{font-weight:600}
@@ -100,3 +100,4 @@
 .ros-workbench[data-narrow] .ros-inspector{border:0;padding:12px}
 .ros-workbench .ros-browser-items{display:block;overflow:auto;flex:1}
 .ros-workbench .ros-search:focus-within{outline:2px solid var(--focus-ring,var(--accent))}
+.ros-workbench .ros-validation{color:var(--red);padding:6px 16px;border-bottom:1px solid var(--line);max-height:15vh;overflow:auto;flex:none;font-size:var(--studio-small,12px)}

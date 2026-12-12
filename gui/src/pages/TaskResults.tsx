@@ -35,15 +35,15 @@ export default function TaskResults({task,schema,update,disclosure}:Props){
  const warning=<span className="ros-invalid">{t('配置待核对')}</span>
  return <>
   <DisclosureCard {...disclosure('completion')} title={t('完成判定')} summary={summary} status={invalidPath?warning:undefined}>
-   <Field label={t('成功条件')}><StudioSelect label={t('成功条件')} value={mode} options={options}
+   <Field label={t('成功条件')}><StudioSelect field="success_condition" label={t('成功条件')} value={mode} options={options}
     onChange={operator=>update({success_condition:operator==='auto'?{}:operator==='any'?{operator}:{...condition,operator}})}/></Field>
    {custom&&<div className="ros-form-grid">
     <Field label={t('结果字段路径')}>
-     <input aria-invalid={invalidPath} list="ros-result-field-options" value={path} placeholder="success" onChange={event=>update({success_condition:{...condition,field:event.target.value}})}/>
+     <input data-studio-field="success_condition.field" aria-invalid={invalidPath} list="ros-result-field-options" value={path} placeholder="success" onChange={event=>update({success_condition:{...condition,field:event.target.value}})}/>
      <datalist id="ros-result-field-options">{paths.map(item=><option key={item.path} value={item.path}/>)}</datalist>
     </Field>
     <Field label={t('成功值')}>
-     <input value={value} placeholder="true" onChange={event=>{
+     <input data-studio-field="success_condition.value" value={value} placeholder="true" onChange={event=>{
       let next:unknown=event.target.value
       if(field?.kind!=='string')try{next=JSON.parse(event.target.value)}catch{}
       update({success_condition:{...condition,value:next}})
@@ -57,17 +57,17 @@ export default function TaskResults({task,schema,update,disclosure}:Props){
    <p className="ros-field-hint">{t(task.kind==='action'?'收到取消请求不代表设备已停，请只选择能确认设备停止的布尔字段':'服务超时后，需独立确认设备已停')}</p>
    {task.kind==='action'&&<div className="ros-form-grid">
     <Field label={t('停止确认结果字段')}>
-     <input list="ros-stop-fields" aria-invalid={stopInvalid} value={stopField} placeholder="stop_confirmed" onChange={event=>update({stop_confirmation_field:event.target.value})}/>
+     <input data-studio-field="stop_confirmation_field" list="ros-stop-fields" aria-invalid={stopInvalid} value={stopField} placeholder="stop_confirmed" onChange={event=>update({stop_confirmation_field:event.target.value})}/>
      <datalist id="ros-stop-fields">{paths.filter(item=>item.schema.kind==='boolean').map(item=><option key={item.path} value={item.path}/>)}</datalist>
     </Field>
     <Field label={t('错误说明结果字段')}>
-     <input list="ros-error-fields" aria-invalid={errorInvalid} value={errorField} placeholder="message" onChange={event=>update({error_message_field:event.target.value})}/>
+     <input data-studio-field="error_message_field" list="ros-error-fields" aria-invalid={errorInvalid} value={errorField} placeholder="message" onChange={event=>update({error_message_field:event.target.value})}/>
      <datalist id="ros-error-fields">{paths.filter(item=>item.schema.kind==='string').map(item=><option key={item.path} value={item.path}/>)}</datalist>
     </Field>
    </div>}
-   <Field label={t('设备停止确认服务')}><input value={task.stop_recovery_service||''} placeholder="/robot/reset_stop" onChange={event=>update({stop_recovery_service:event.target.value})}/></Field>
+   <Field label={t('设备停止确认服务')}><input data-studio-field="stop_recovery_service" value={task.stop_recovery_service||''} placeholder="/robot/reset_stop" onChange={event=>update({stop_recovery_service:event.target.value})}/></Field>
    <p className="ros-field-hint">{t('使用 std_srvs/srv/Trigger，服务返回 success 为 true 后才解除资源占用')}</p>
-   {task.stop_observation&&Object.keys(task.stop_observation).length>0&&<><h4>{t('关节停止观测')}</h4><SchemaMessageForm fields={fallbackFields(task.stop_observation)} value={task.stop_observation} onChange={stop_observation=>update({stop_observation})}/></>}
+   {task.stop_observation&&Object.keys(task.stop_observation).length>0&&<div data-schema-root="stop_observation"><h4>{t('关节停止观测')}</h4><SchemaMessageForm fields={fallbackFields(task.stop_observation)} value={task.stop_observation} onChange={stop_observation=>update({stop_observation})}/></div>}
   </DisclosureCard>
  </>
 }
