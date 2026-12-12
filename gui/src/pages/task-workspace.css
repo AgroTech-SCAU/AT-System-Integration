@@ -34,10 +34,10 @@
 .atil-shell .studio-workspace :is(.wb-canvas-tools,.bw-zoom){border-radius:9px;border:1px solid var(--panel-edge);background:var(--surface);box-shadow:0 2px 9px #1d111612}
 .atil-shell .studio-workspace :is(.wb-canvas-tools,.bw-zoom) button{font-size:12px;min-height:28px;padding-inline:7px}
 .atil-shell .studio-workspace :is(.wb-node-body,.bw-node-surface){fill:var(--surface);stroke:color-mix(in srgb,var(--muted) 36%,transparent);filter:drop-shadow(0 2px 3px #2a16230b)}
-.atil-shell .studio-workspace :is(.wb-node-title,.bw-node-title){font-size:14px;fill:var(--text);font-weight:600}
+.atil-shell .studio-workspace :is(.wb-node-title,.bw-node-title){font-size:15px;fill:var(--text);font-weight:600}
 .atil-shell .studio-workspace :is(.wb-node.is-selected>.wb-node-body,.bw-node.is-selected>.bw-node-surface){fill:color-mix(in srgb,var(--surface) 80%,var(--tint));stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
 .atil-shell .studio-workspace :is(.wb-node.is-selected,.bw-node.is-selected) :is(.wb-node-title,.bw-node-title){fill:var(--accent)}
-.atil-shell .studio-workspace :is(.wb-node-task,.bw-node-detail,.wb-node-phase){font-size:12px;fill:var(--muted)}
+.atil-shell .studio-workspace :is(.wb-node-task,.bw-node-detail,.wb-node-phase){font-size:14px;fill:var(--muted)}
 .atil-shell .studio-workspace .composer-pane{position:relative;display:flex;flex:none;min-width:0;min-height:0;inset:auto;overflow:visible;background:none;border:0;border-radius:0;box-shadow:none;z-index:2}
 .atil-shell .composer-pane .composer-clip{display:flex;flex:1;width:100%;min-width:0;min-height:0;overflow:hidden}
 .atil-shell .studio-workspace .composer-pane .spatial-panel-content{min-width:0;height:100%;display:flex;overflow:hidden}

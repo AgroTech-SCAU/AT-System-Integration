@@ -1,3 +1,4 @@
+import {overviewLabel} from './diagram-label'
 import {AnimatePresence, motion} from 'motion/react'
 import {AnchoredPopover} from '../components/AnchoredPopover'
 import {useStudioCamera, useAnimatedGeometry, isComposingKey} from '../motion'
@@ -24,16 +25,7 @@ type Drag={kind:'node';id:string;px:number;py:number;moved:boolean;localX:number
 const W=208,H=112
 const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value))
 
-// SVG labels need a width budget in diagram units, including the disclosure and ports
-function overviewLabel(value:string,width:number,fontSize:number){
- const chars=Array.from(value)
- let remaining=width/fontSize
- for(let i=0;i<chars.length;i++){
-  remaining -= /[a-z0-9 ._:-]/.test(chars[i]) ? .62 : /[A-Z]/.test(chars[i]) ? .8 : 1
-  if(remaining<0)return chars.slice(0,Math.max(0,i-1)).join('')+'…'
- }
- return value
-}
+
 
 export function automaticHsmLayout(states:State[],positions:Record<string,[number,number]>={},transitions:Edge[]=[]):HsmLayout{
  const root=states.find(state=>!state.parent)?.id||''
@@ -63,8 +55,8 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
  const svg=useRef<SVGSVGElement>(null),surface=useRef<HTMLDivElement>(null),frame=useRef<number|null>(null),drag=useRef<Drag|null>(null)
  const views=useRef(new Map<string,SavedView>()),space=useRef(false),marker=useId().replaceAll(':',''),renameCanceled=useRef(false)
  const [view,setView]=useState<View>({x:0,y:0,scale:1}),viewRef=useRef(view)
- const compact=!readOnly&&view.scale<.75
- const titleSize=Math.min(23,12/view.scale),summarySize=Math.min(21,11/view.scale)
+ const compact=!readOnly&&view.scale<.92
+ const titleSize=Math.min(26,15/view.scale),summarySize=Math.min(24,13.5/view.scale)
  const [size,setSize]=useState({width:700,height:400}),[preview,setPreview]=useState<{id:string;x:number;y:number}|null>(null)
  const [connection,setConnection]=useState<Connection|null>(null),[dragging,setDragging]=useState(false)
  useEffect(()=>{if(!pending)setConnection(null)},[pending])
@@ -306,7 +298,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
       const edgeText=shortLabel.length>47?shortLabel.slice(0,46)+'…':shortLabel
       return <g key={index} className={'wb-edge'+(selectedTransition===index?' is-selected':'')+(related?' is-related':'')+(inherited?' is-inherited':'')} style={{outlineWidth:3/view.scale,outlineOffset:4/view.scale}} role="button" tabIndex={0} aria-label={t("转换 {0} 从 {1} 到 {2}", {0: label, 1: states.find(s=>s.id===edge.source)?.label, 2: states.find(s=>s.id===edge.target)?.label})} onPointerDown={event=>event.stopPropagation()} onContextMenu={event=>showMenu(event,undefined,index)} onClick={event=>{event.stopPropagation();onSelectTransition?.(index)}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onSelectTransition?.(index)}}}>
        <title>{label+' · '+(states.find(state=>state.id===edge.source)?.label||edge.source)+' → '+(states.find(state=>state.id===edge.target)?.label||edge.target)}</title>
-       <path className="wb-edge-hit" d={path}/><path className="wb-edge-line" vectorEffect="non-scaling-stroke" d={path} markerEnd={`url(#${marker}-arrow)`}/><rect className="wb-edge-label-bg" x={tx-labelWidth/2} y={ty-11} width={labelWidth} height="22" rx="5"/><text x={tx} y={ty+(compact?5:3)} style={compact?{fontSize:17}:undefined} textLength={compact&&(shortLabel.includes(' · ')||!['completed','failed'].includes(edge.event))?labelWidth-8:undefined} lengthAdjust="spacingAndGlyphs" textAnchor="middle">{edgeText}</text>
+       <path className="wb-edge-hit" d={path}/><path className="wb-edge-line" vectorEffect="non-scaling-stroke" d={path} markerEnd={`url(#${marker}-arrow)`}/><rect className="wb-edge-label-bg" x={tx-labelWidth/2} y={ty-11} width={labelWidth} height="22" rx="5"/><text x={tx} y={ty+(compact?5:3)} style={compact?{fontSize:Math.min(19,13/view.scale)}:undefined} textLength={compact&&(shortLabel.includes(' · ')||!['completed','failed'].includes(edge.event))?labelWidth-8:undefined} lengthAdjust="spacingAndGlyphs" textAnchor="middle">{edgeText}</text>
        {inherited&&<circle className="wb-inherited-origin" cx={route.points[0].x} cy={route.points[0].y} r="4"/>}
       </g>
      })}
@@ -324,17 +316,17 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
        {isCurrent&&<g className="wb-node-current-badge" aria-hidden="true" transform="translate(12 -10)"><rect width="70" height="19" rx="4"/><text x="35" y="13" textAnchor="middle">{t('当前状态')}</text></g>}
        <rect className="wb-node-separator" x="12" y="43" width={width-24} height=".6"/>
        <g className="wb-node-glyph" transform="translate(13 13)">{children.length?<><rect width="13" height="13" rx="3"/><path d="M3 5 H10 M3 8 H7"/></>:<rect width="13" height="13" rx="4"/>}</g>
-       {renaming===state.id?<foreignObject x="34" y="7" width={width-80} height="32"><input className="wb-node-name-input" autoFocus aria-label={t("状态名称")} maxLength={80} value={name} onChange={event=>setName(event.target.value)} onFocus={event=>event.target.select()} onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onBlur={finishRename} onKeyDown={event=>{event.stopPropagation();if(isComposingKey(event))return;if(event.key==='Enter'){event.preventDefault();finishRename();surface.current?.focus()}if(event.key==='Escape'){renameCanceled.current=true;setRenaming(null);surface.current?.focus()}}}/></foreignObject>:<text className="wb-node-title" style={view.scale<.75?{fontSize:compact?titleSize:Math.min(18,12/view.scale)}:undefined} x="35" y={compact?29:24}>{compact?overviewLabel(state.label,width-(children.length?70:46),titleSize):state.label.slice(0,12)}</text>}
+       {renaming===state.id?<foreignObject x="34" y="7" width={width-80} height="32"><input className="wb-node-name-input" autoFocus aria-label={t("状态名称")} maxLength={80} value={name} onChange={event=>setName(event.target.value)} onFocus={event=>event.target.select()} onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onBlur={finishRename} onKeyDown={event=>{event.stopPropagation();if(isComposingKey(event))return;if(event.key==='Enter'){event.preventDefault();finishRename();surface.current?.focus()}if(event.key==='Escape'){renameCanceled.current=true;setRenaming(null);surface.current?.focus()}}}/></foreignObject>:<text className="wb-node-title" style={compact||view.scale<.75?{fontSize:compact?titleSize:Math.min(20,13/view.scale)}:undefined} x="35" y={compact?29:24}>{compact?overviewLabel(state.label,width-(children.length?70:46),titleSize):state.label.slice(0,12)}</text>}
        {state.outcome&&!compact&&<text className="wb-container-caption" x={width-14} y="37" textAnchor="end">{t(state.outcome==='success'?'成功终态':'失败终态')}</text>}
        {children.length>0&&<g className="wb-node-enter" role="button" aria-label={`${box.expanded?t("折叠"):t("展开")} ${state.label}`} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();toggleChildren(state.id)}} transform={`translate(${width-23} 15)`}><rect x="-6" y="-6" width="22" height="22"/><path d="M2 0 L6 4 L2 8"/></g>}
        {compact?<g className="wb-node-summary" pointerEvents="none"><text x="13" y="84" style={{fontSize:summarySize}}>{overviewLabel(summary,width-26,summarySize)}</text></g>:view.scale<.75&&<g className="wb-node-summary" pointerEvents="none"><text x="13" y="71">{t('行为 {0} · 子状态 {1}',{0:references.length,1:children.length})}</text><text x="13" y="96">{state.do?(taskLabels[state.do]||t('关联行为')).slice(0,20):t('选择状态查看详情')}</text></g>}
        {(['entry','do','exit'] as const).map((phase,index)=>{
         const behavior=stateBehaviors.find(item=>item.phase===phase),phaseLabel=t(phase==='entry'?'进入':phase==='do'?'持续':'退出'),reference=behavior?.reference||state[phase]
         const label=reference?taskLabels[reference]||reference:readOnly?t('未设置'):t('＋ 添加任务')
-        const taskStart=compact?(behavior?68:58):behavior?54:45
+        const taskStart=compact?(behavior?68:58):behavior?62:52
         const description=behavior?t('当前任务：{0} · {1} · {2}',{0:label,1:phaseLabel,2:t(runtimeStatusNames[behavior.status]||behavior.status)}):t('{0} {1} 的 {2} 行为',{0:readOnly?t('查看'):t('编辑'),1:state.label,2:phase})
         return <g className={'wb-node-behavior'+(behavior?' is-executing':'')} key={phase} role="button" tabIndex={0} aria-label={description} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();onSelect(state.id);onOpenPhase?.(state.id,phase)}} onDoubleClick={event=>event.stopPropagation()} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();onOpenPhase?.(state.id,phase)}}}>
-         <title>{behavior?description:label}</title><rect x="8" y={46+index*20} width={width-16} height="20" rx="4"/>{behavior&&<circle className="wb-task-live" cx="15" cy={56+index*20} r="2.5"/>}<text className="wb-node-phase" x={behavior?23:13} y={60+index*20}>{phaseLabel}</text><text className="wb-node-task" style={behavior&&view.scale<.75?{fontSize:Math.min(14,10/view.scale)}:undefined} x={taskStart} y={60+index*20}>{compact?overviewLabel(label,width-taskStart-10,17):label.slice(0,22)}</text>
+         <title>{behavior?description:label}</title><rect x="8" y={46+index*20} width={width-16} height="20" rx="4"/>{behavior&&<circle className="wb-task-live" cx="15" cy={56+index*20} r="2.5"/>}<text className="wb-node-phase" x={behavior?23:13} y={60+index*20}>{phaseLabel}</text><text className="wb-node-task" style={behavior&&view.scale<.75?{fontSize:Math.min(14,10/view.scale)}:undefined} x={taskStart} y={60+index*20}>{overviewLabel(label,width-taskStart-10,compact?17:14)}</text>
         </g>
        })}
        {box.expanded&&<><path className="wb-container-divider" d={`M12 120 H${width-12}`}/><text className="wb-container-caption" x="18" y="143">{t("子状态 · ")}{children.length}</text>{!readOnly&&onCreateIn&&<g className="wb-container-add" role="button" tabIndex={0} aria-label={t("在 {0} 中添加子状态",{0:state.label})} onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();onCreateIn(state.id)}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();onCreateIn(state.id)}}}><rect x={width-80} y="127" width="64" height="22" rx="4"/><text x={width-48} y="142" textAnchor="middle">{t("＋ 子状态")}</text></g>}</>}
