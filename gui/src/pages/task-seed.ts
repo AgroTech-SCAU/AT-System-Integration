@@ -8,6 +8,23 @@ export type TaskSeed={robotId:string;page?:'system'|'editor';name:string;kind:Co
 const key='atil.task.seed'
 const communicationKinds:CommunicationTaskKind[]=['action','service','publish_once','publish_periodic','subscribe_wait']
 
+export function providerRole(kind:string){
+ return kind==='subscribe_wait'?'publisher':kind.startsWith('publish_')?'subscriber':'server'
+}
+
+// An identical client and server declaration describe one offline endpoint
+export function offlineProviders(endpoints:OfflineEndpoint[]){
+ const servers=new Set<string>(),clients=new Set<string>()
+ const key=(item:OfflineEndpoint)=>JSON.stringify([item.kind,item.name,item.ros_type])
+ for(const item of endpoints){
+  if(item.kind==='topic'||item.status!=='resolved'||!item.name||!item.ros_type)continue
+  if(item.role==='server')servers.add(key(item))
+  if(item.role==='client')clients.add(key(item))
+ }
+ for(const name of servers)clients.delete(name)
+ return {serverCount:servers.size,clientOnlyCount:clients.size,clientOnly:(item:OfflineEndpoint)=>clients.has(key(item))}
+}
+
 export function offlineTaskIssue(endpoint:OfflineEndpoint){
  if(endpoint.status==='conflict')return endpoint.reason||'通信声明存在冲突，解决后才能创建任务'
  if(endpoint.status!=='resolved'||!endpoint.name.trim())return endpoint.reason||'通信名称尚未解析，请先补充解析参数'
@@ -19,8 +36,7 @@ export function offlineTaskSeed({robotId,page,workspaceId,endpoint,kind,moduleId
  if(offlineTaskIssue(endpoint)||(endpoint.kind==='topic'?!['publish_once','publish_periodic','subscribe_wait'].includes(kind):kind!==endpoint.kind))return null
  const definitions=types.filter(item=>item.ros_type===endpoint.ros_type)
  const schema=definitions.length===1&&definitions[0].available===true&&definitions[0].workspace_ids.length===1&&definitions[0].workspace_ids[0]===workspaceId?definitions[0].schema_id:undefined
- const providerRole=endpoint.kind==='topic'?(kind==='subscribe_wait'?'publisher':'subscriber'):'server'
- const provider=moduleId&&endpoint.role===providerRole?moduleId:undefined
+ const provider=moduleId&&endpoint.role===providerRole(kind)?moduleId:undefined
  return {robotId,page,name:endpoint.name.split('/').filter(Boolean).at(-1)||endpoint.name,kind,interface:endpoint.name,ros_type:endpoint.ros_type,workspace_ids:[workspaceId],execution_workspace_id:workspaceId,...(provider?{module_ids:[provider]}:{}),...(schema?{schema_id:schema}:{})}
 }
 

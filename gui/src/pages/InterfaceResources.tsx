@@ -3,7 +3,7 @@ import './subsystem-workspaces.css'
 import SubsystemModules from './SubsystemModules'
 import ExecutionEnvironment, {type EnvironmentSummary} from './ExecutionEnvironment'
 import OfflineCommunications,{type OfflineEndpoint} from './OfflineCommunications'
-import {offlineTaskIssue,offlineTaskSeed,openTaskSeed,type CommunicationTaskKind} from './task-seed'
+import {offlineProviders,offlineTaskIssue,offlineTaskSeed,openTaskSeed,type CommunicationTaskKind} from './task-seed'
 import {TaskIcon, TaskIconPicker} from '../components/TaskIconPicker'
 import InterfaceIssues from './InterfaceIssues'
 import StudioSelect from '../components/StudioSelect'
@@ -21,7 +21,7 @@ type WorkspaceSection='interfaces'|'environment'|'modules'|'communications'|'use
 const workspaceSections:WorkspaceSection[]=['interfaces','environment','modules','communications','uses']
 type DetectedSource={mode:'source'|'installed'|'ambiguous';path:string;alternatives:{mode:'source'|'installed';path:string}[]}
 
-export default function InterfaceResources({client,robotId,location}: {client:ApiClient;robotId:string;location?:StudioLocation|null}) {
+export default function InterfaceResources({client,robotId,location,onObserve}: {onObserve:()=>void;client:ApiClient;robotId:string;location?:StudioLocation|null}) {
   const {t}=useLocale()
   const [workspaces,setWorkspaces]=useState<InterfaceWorkspace[]>([])
   const [selected,setSelected]=useState(''),[query,setQuery]=useState('')
@@ -124,6 +124,7 @@ export default function InterfaceResources({client,robotId,location}: {client:Ap
   const environmentProblem=['missing_setup','missing_python','failed'].includes(environmentState)
   const environmentStatus=t(environmentStates[environmentState])
   const moduleKinds:Record<string,string>={node:'独立节点',component:'组合式组件',launch:'已有 launch',process:'独立程序'}
+  const {serverCount,clientOnlyCount}=offlineProviders(resolution?.communications||[])
   const visibleTypes=resolution?.types.filter(item=>item.ros_type.toLowerCase().includes(interfaceQuery.toLowerCase()))||[]
   return <section className="interface-workspace-manager" aria-label={t('子系统 ROS2 工作区')}>
     <header className="iw-heading"><div><h2>{t('子系统 ROS2 工作区')}</h2><p>{t('导入各子系统的 ROS2 工作区，读取接口定义与依赖，可离线配置')}</p></div><div className="buttons"><button disabled={busy} onClick={()=>create('files')}><Icon name="import"/>{t('导入接口文件')}</button><button className="primary" disabled={busy} onClick={()=>create('auto')}><Icon name="plus"/>{t('添加子系统工作区')}</button></div></header>
@@ -143,6 +144,15 @@ export default function InterfaceResources({client,robotId,location}: {client:Ap
           <article><span className="iw-summary-label">{t('启动来源')}</span><strong>{modules===null?t('尚未读取启动配置'):ownModules.length?t('{0} 个启动模块',{0:ownModules.length}):t('尚未配置启动模块')}</strong><small>{ownModules.length?ownModules.slice(0,2).map(module=>t(moduleKinds[module.kind]||module.kind)+' · '+module.name).join(' / '):t('可由软件启动模块，也可使用外部已启动接口')}</small><div className="buttons"><button onClick={()=>openSection('modules')}>{t('配置启动来源')}<Icon name="chevron-right"/></button></div></article>
           <article><span className="iw-summary-label">{t('使用此工作区的任务')}</span><strong>{t('{0} 个任务使用',{0:usedTasks.length})}</strong><small>{usedTasks.slice(0,3).map(task=>task.name).join(' · ')||t('尚无任务使用此工作区')}</small><div className="buttons"><button onClick={()=>openSection('uses')}>{t('查看使用任务')}<Icon name="chevron-right"/></button><button onClick={()=>void locateStudio({page:'system',robotId})}>{t('打开任务库')}<Icon name="chevron-right"/></button></div></article>
         </div>
+        {resolution&&<div className="iw-provider-check">
+          <div>
+            <strong>{t('离线声明 · Service / Action')}</strong>
+            <span>{t('服务端 {0}',{0:serverCount})}</span>
+            <span className={clientOnlyCount?'iw-pending':undefined}>{t('仅客户端 {0}',{0:clientOnlyCount})}</span>
+            <small>{t(clientOnlyCount?'仅客户端的接口需另找服务端，启动后再对照在线名称与类型':'定义可用于编写任务，启动后再对照在线接口，执行前检查运行条件')}</small>
+          </div>
+          <button onClick={onObserve}>{t('查看在线接口')}<Icon name="chevron-right"/></button>
+        </div>}
         {metadataOpen&&<div className="iw-metadata-editor"><div className="iw-metadata"><fieldset disabled={busy} className="iw-icon-field"><span>{t('子系统图标')}</span><TaskIconPicker value={current.icon} label="子系统图标" onChange={icon=>void perform(()=>update({icon}))}/></fieldset><label className="field"><span>{t('工作区名称')}</span><div className="iw-path"><input value={rename} disabled={busy} onChange={event=>setRename(event.target.value)}/><button disabled={busy||!rename.trim()||rename.trim()===current.name} onClick={()=>void perform(()=>update({name:rename.trim()}))}>{t('保存')}</button></div></label></div><p className="ros-field-hint">{t('目录与读取方式用于离线扫描，运行环境单独配置')}</p><button disabled={busy} onClick={()=>setMetadataOpen(false)}>{t('完成')}</button></div>}
       </section>
       <div className="iw-section-anchor" ref={node=>{sectionNodes.current.interfaces=node}} tabIndex={-1}><DisclosureCard title={t('接口定义')} open={!!openSections.interfaces} onOpenChange={open=>sectionExpanded('interfaces',open)} count={current.interface_count} status={<span className={current.pending_count?'iw-pending':'iw-ready'}>{t('可用 {0} 个 · 待补充 {1} 个',{0:current.available_count,1:current.pending_count})}</span>} summary={t('用于任务参数与输入输出编写，可离线读取')}>

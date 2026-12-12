@@ -6,7 +6,7 @@ import StudioSelect from '../components/StudioSelect'
 import DisclosureCard from '../components/DisclosureCard'
 import {AnchoredPopover} from '../components/AnchoredPopover'
 import {Icon} from '../components/Icon'
-import {offlineTaskIssue,type CommunicationTaskKind} from './task-seed'
+import {offlineProviders,offlineTaskIssue,type CommunicationTaskKind} from './task-seed'
 
 export type OfflineEndpoint={id:string;kind:'topic'|'service'|'action';role:string;ros_type:string;name:string;node:string;source:string;line:number;parameter:string;expression:string;status:'resolved'|'unresolved'|'conflict';reason:string;configuration:string[];workspace_id?:string;workspace_name?:string}
 type ModuleProfile={id:string;name:string;kind:string;workspace_id:string;configuration?:unknown;parameters?:Record<string,unknown>;launch_arguments?:Record<string,unknown>}
@@ -28,6 +28,7 @@ export default function OfflineCommunications({client,workspaceId,epoch,onUpdate
  const linked=!!scan?.selected_module_id
  const parameters=[...(profile?.arguments||[]).map(item=>({...item,label:item.name})),...(scan?.missing_parameters||[])]
  const visible=scan?.endpoints.slice().sort((a,b)=>(a.status==='resolved'?0:1)-(b.status==='resolved'?0:1)||a.name.localeCompare(b.name)).filter(item=>(item.name+' '+item.ros_type+' '+item.node).toLowerCase().includes(query.toLowerCase()))||[]
+ const {clientOnly}=offlineProviders(scan?.endpoints||[])
  const pending=scan?.endpoints.filter(item=>item.status!=='resolved').length||0
  const sourceLabel=module?.name||profile?.label||t(linked?'关联的启动模块已不可用，请重新选择':'源码声明')
  const source=scan?.selected_module_id?'module:'+scan.selected_module_id:scan?.profile?'profile:'+scan.profile:'source'
@@ -47,7 +48,8 @@ export default function OfflineCommunications({client,workspaceId,epoch,onUpdate
     <button disabled={disabled} onClick={()=>void onUpdate({communication_arguments:args}).catch(onError)}>{t('应用并重新解析')}</button>
    </DisclosureCard>}
    <div className="ros-search iw-card-search"><input aria-label={t('搜索通信名称或接口类型')} placeholder={t('搜索通信名称或接口类型')} value={query} onChange={event=>setQuery(event.target.value)}/></div>
-   <div className="iw-object-cards">{visible.map(item=><DisclosureCard key={item.id} title={<code>{item.name||item.expression}</code>} summary={<span>{item.kind==='action'?'Action':item.kind==='service'?'Service':'Topic'} · {role(item)} · {item.ros_type||t('接口类型待确认')}</span>} status={<span className={item.status==='resolved'?'iw-ready':'iw-pending'}>{t(item.status==='resolved'?'已解析':item.status==='conflict'?'名称冲突':'待补充')}</span>} actions={onCreateTask&&<OfflineTaskCreate endpoint={item} moduleId={module?.workspace_id===workspaceId?module.id:undefined} disabled={disabled} onCreate={onCreateTask} onError={onError}/>}>
+   <div className="iw-object-cards">{visible.map(item=><DisclosureCard key={item.id} title={<code>{item.name||item.expression}</code>} summary={<span>{item.kind==='action'?'Action':item.kind==='service'?'Service':'Topic'} · {role(item)} · {item.ros_type||t('接口类型待确认')}</span>} status={<span className={item.status==='resolved'&&!clientOnly(item)?'iw-ready':'iw-pending'}>{t(clientOnly(item)?'仅客户端':item.status==='resolved'?'已解析':item.status==='conflict'?'名称冲突':'待补充')}</span>} actions={onCreateTask&&<OfflineTaskCreate endpoint={item} moduleId={module?.workspace_id===workspaceId?module.id:undefined} disabled={disabled} onCreate={onCreateTask} onError={onError}/>}>
+    {clientOnly(item)&&<p className="iw-pending">{t('可创建任务草稿，运行前请在其他工作区或外部节点确认同名同类型的服务端')}</p>}
     <p>{role(item)} · {item.node||t('节点名称待确认')}</p>{item.reason&&<p>{item.reason}</p>}{onCreateTask&&offlineTaskIssue(item)&&!item.reason&&<p className="iw-pending">{t(offlineTaskIssue(item))}</p>}<p><code>{item.source}:{item.line}</code></p>{item.configuration.map((source,index)=><p key={index}>{source}</p>)}
    </DisclosureCard>)}</div>
    {!visible.length&&<p className="ros-field-hint">{t(scan.endpoints.length?'没有匹配的通信接口':'未发现可解析的通信声明，可添加含节点源码的工作区')}</p>}
