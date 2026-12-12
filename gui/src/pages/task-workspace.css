@@ -8,3 +8,77 @@
 .studio-surfaces{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden}
 .studio-surfaces>.studio-surface{position:absolute;inset:0}
 .studio-surfaces>.studio-surface[inert]{pointer-events:none}
+
+/* The page owns the wash. Only the inspector and the canvas tools float above it */
+.atil-shell .studio-workspace{background:none;color:var(--text)}
+.atil-shell .studio-workspace .studio-location{background:none;padding:6px 15px;min-height:46px;border:0}
+.atil-shell .studio-workspace .studio-sections{padding:3px;background:var(--wash);border-radius:10px}
+.atil-shell .studio-workspace .studio-sections button{display:flex;align-items:center;gap:7px;min-height:30px;font:inherit;font-size:13px;padding:5px 12px;border-radius:7px}
+.atil-shell .studio-sections button[aria-current]{font-weight:600;color:var(--accent)}
+.atil-shell .studio-workspace .workspace-selection{background:var(--surface);border:1px solid var(--panel-edge);box-shadow:0 1px 4px #2414210b;border-radius:7px}
+.atil-shell .studio-workspace .studio-run-link{font-size:13px;background:var(--wash);border:1px solid var(--line);border-radius:8px;color:var(--text)}
+.atil-shell .studio-workspace .studio-run-link:hover{background:var(--hover)}
+.atil-shell .studio-binding-context{background:none;padding-inline:20px}
+.atil-shell .studio-workspace :is(.hsm-editor,.behavior-workbench){font-family:inherit;background:none;font-size:13px;line-height:1.55}
+.atil-shell .studio-workspace :is(.wb-toolbar,.bw-toolbar,.bw-documentbar){background:transparent;min-height:46px;height:auto;border-block:0;border-bottom:1px solid var(--line);padding:5px 15px;gap:8px}
+.atil-shell .studio-workspace :is(.wb-toolbar,.bw-toolbar) button{font-size:13px;border-radius:7px;min-height:32px}
+.atil-shell .studio-workspace :is(.wb-run-button,.bw-publish){color:var(--accent-ink);background:var(--strong);border:1px solid transparent;box-shadow:0 1px 3px #2815260e;font-weight:550}
+.atil-shell .studio-workspace :is(.wb-run-button,.bw-publish):hover{background:color-mix(in srgb,var(--strong) 91%,var(--text))}
+.atil-shell .studio-workspace :is(.wb-body,.bw-workspace){display:flex;gap:0;min-width:0;padding:9px 12px 6px}
+.atil-shell .studio-workspace :is(.wb-main,.bw-graph){flex:1;min-width:0;min-height:0;container:composer-graph / inline-size;background:none}
+.atil-shell .studio-workspace :is(.wb-document-bar,.bw-graph-toolbar){height:42px;min-height:42px;background:none;border:0;padding-inline:6px}
+.atil-shell .studio-workspace :is(.wb-document-bar,.bw-graph-toolbar) button{font-size:13px;min-height:30px}
+.atil-shell .studio-workspace :is(.wb-document-bar,.bw-graph-toolbar) button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.atil-shell .studio-workspace :is(.wb-canvas,.bw-canvas){min-height:68px;border-radius:10px;background-color:var(--wash)}
+.atil-shell .studio-workspace :is(.wb-canvas-surface,.bw-canvas){background-image:radial-gradient(circle,color-mix(in srgb,var(--muted) 21%,transparent) .8px,transparent .95px);background-size:20px 20px}
+.atil-shell .studio-workspace :is(.wb-canvas-tools,.bw-zoom){border-radius:9px;border:1px solid var(--panel-edge);background:var(--surface);box-shadow:0 2px 9px #1d111612}
+.atil-shell .studio-workspace :is(.wb-canvas-tools,.bw-zoom) button{font-size:12px;min-height:28px;padding-inline:7px}
+.atil-shell .studio-workspace :is(.wb-node-body,.bw-node-surface){fill:var(--surface);stroke:color-mix(in srgb,var(--muted) 36%,transparent);filter:drop-shadow(0 2px 3px #2a16230b)}
+.atil-shell .studio-workspace :is(.wb-node-title,.bw-node-title){font-size:14px;fill:var(--text);font-weight:600}
+.atil-shell .studio-workspace :is(.wb-node.is-selected>.wb-node-body,.bw-node.is-selected>.bw-node-surface){fill:color-mix(in srgb,var(--surface) 80%,var(--tint));stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.atil-shell .studio-workspace :is(.wb-node.is-selected,.bw-node.is-selected) :is(.wb-node-title,.bw-node-title){fill:var(--accent)}
+.atil-shell .studio-workspace :is(.wb-node-task,.bw-node-detail,.wb-node-phase){font-size:12px;fill:var(--muted)}
+.atil-shell .studio-workspace .composer-pane{position:relative;display:flex;flex:none;min-width:0;min-height:0;inset:auto;overflow:visible;background:none;border:0;border-radius:0;box-shadow:none;z-index:2}
+.atil-shell .composer-pane .composer-clip{display:flex;flex:1;width:100%;min-width:0;min-height:0;overflow:hidden}
+.atil-shell .studio-workspace .composer-pane .spatial-panel-content{min-width:0;height:100%;display:flex;overflow:hidden}
+.atil-shell .studio-workspace .composer-pane :is(.wb-inspector-scroll,.wb-state-tree,.bw-inspector-scroll,.bw-palette-list){scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 32%,transparent) transparent}
+.atil-shell .studio-workspace .composer-pane.is-right{margin-left:14px}
+.atil-shell .studio-workspace .composer-pane.is-left{margin-right:14px}
+.atil-shell .studio-workspace .composer-pane.is-right .spatial-panel-content,.atil-shell .studio-workspace .composer-pane.is-overlay .spatial-panel-content{border-radius:14px;border:1px solid var(--panel-edge);background:var(--surface);box-shadow:0 2px 7px #24142106}
+.atil-shell .studio-workspace .composer-pane.is-overlay{position:absolute;inset:5px 8px 5px auto;z-index:6;margin:0;box-shadow:0 12px 36px #2815231c;border-radius:14px}
+.atil-shell .studio-workspace .composer-pane.is-overlay.is-left{inset:5px auto 5px 8px}
+.atil-shell .composer-grip{position:absolute;inset:0 auto 0 -14px;width:14px;display:grid;place-items:center;cursor:col-resize;outline:none;touch-action:none;user-select:none;z-index:3}
+.atil-shell .is-left>.composer-grip{right:-14px;left:auto}
+.atil-shell .composer-grip::before{content:"";width:3px;height:36px;border-radius:4px;background:var(--accent);opacity:.26;transition:scale .16s ease,opacity .16s ease}
+.atil-shell .composer-grip:is(:hover,:focus-visible,.is-sizing)::before{opacity:.95;scale:1.15 1.35}
+.atil-shell .composer-pane:has(.composer-grip.is-sizing){user-select:none}
+.atil-shell .studio-workspace .composer-pane :is(.wb-pane-title,.bw-pane-tabs){height:46px;min-height:46px;padding-inline:14px;gap:8px;font-size:14px;font-weight:600;color:var(--text)}
+.atil-shell .studio-workspace .composer-pane.is-right :is(.wb-pane-title,.bw-pane-tabs){border-bottom:1px solid var(--line)}
+.atil-shell .studio-workspace .composer-pane :is(.wb-inspector-scroll,.bw-inspector-scroll){padding:14px 16px 22px;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin}
+.atil-shell .studio-workspace .composer-pane :is(button,input,select,textarea){font-size:13px}
+.atil-shell .studio-workspace .composer-pane :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range]){min-width:0;min-height:33px;border-radius:7px;background-color:var(--wash)}
+.atil-shell .studio-workspace .composer-pane :is(code,kbd,.wb-binding-summary,.wb-binding-path-route dd){font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+.atil-shell .studio-workspace .composer-pane .disclosure-card{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
+.atil-shell .studio-workspace .composer-pane .disclosure-card-toggle{padding:11px 3px;gap:7px;text-align:start;border-radius:7px}
+.atil-shell .studio-workspace .composer-pane .disclosure-card-toggle:hover{background:var(--hover)}
+.atil-shell .studio-workspace .composer-pane .disclosure-card-title{font-size:13px;font-weight:550}
+.atil-shell .studio-workspace .composer-pane .disclosure-card-summary{font-size:12px;color:var(--muted)}
+.atil-shell .studio-workspace .composer-pane .disclosure-card-content{padding:5px 3px 12px 7px;border:0}
+.atil-shell .studio-workspace .composer-pane .disclosure-card-count{font:12px var(--mono);color:var(--muted);background:none;border:0}
+.atil-shell .studio-workspace .composer-pane :is(.disclosure-card.is-open>.disclosure-card-heading .disclosure-card-title,.wb-phase-data .disclosure-card-title){color:var(--accent)}
+@container composer-graph (max-width:530px){
+ .atil-shell .studio-workspace :is(.bw-graph-toolbar kbd,.wb-canvas-hint,.bw-canvas-hint,.wb-bottom-tabs>span){display:none}
+}
+@container composer-graph (max-width:350px){
+ .atil-shell .studio-workspace .bw-graph-toolbar{gap:1px;padding:0}
+ .atil-shell .studio-workspace :is(.bw-graph-toolbar,.wb-canvas-tools) button{padding-inline:4px;font-size:12px}
+}
+@media(max-width:820px){
+ .atil-shell .studio-workspace .studio-location{padding:3px 7px;min-height:39px}
+ .atil-shell .studio-workspace .studio-sections button{padding:4px 8px;font-size:12px}
+ .atil-shell .studio-workspace .studio-run-link{font-size:0;padding:6px;gap:0}
+ .atil-shell .studio-workspace :is(.wb-toolbar,.bw-toolbar,.bw-documentbar){padding:2px 7px;gap:3px;min-height:36px}
+ .atil-shell .studio-workspace :is(.wb-body,.bw-workspace){padding:3px 7px}
+ .atil-shell .studio-workspace :is(.wb-document-bar,.bw-graph-toolbar){height:33px;min-height:33px}
+}
+@media(prefers-reduced-motion:reduce){.atil-shell .composer-grip::before{transition:none}}

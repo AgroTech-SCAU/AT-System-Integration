@@ -170,3 +170,44 @@
 .hsm-editor .wb-inspector .wb-pane-title{height:48px;min-height:48px;gap:6px}
 .hsm-editor .wb-pane-title .wb-inspector-intro{flex:1;padding:0}
 .hsm-editor .wb-pane-title .wb-inspector-intro input{color:var(--text);text-overflow:ellipsis}
+
+.atil-shell .hsm-editor .wb-statusbar,.atil-shell .hsm-editor .wb-bottom-tabs{background:none;border-top:0;color:var(--muted);font-size:12px}
+.atil-shell .hsm-editor .wb-statusbar{height:29px;padding-inline:18px}
+.atil-shell .hsm-editor .wb-bottom-tabs>button{font-size:12px}
+.atil-shell .hsm-editor .wb-toolbar .wb-document-picker{max-width:310px}
+.atil-shell .hsm-editor .wb-toolbar .wb-document-picker button{font-size:17px;font-weight:600;padding-inline:6px}
+.atil-shell .hsm-editor .wb-toolbar .wb-save-button{background:var(--wash)}
+.atil-shell .hsm-editor .wb-toolbar .wb-save-button:hover{background:var(--hover)}
+.atil-shell .hsm-editor .wb-toolbar .wb-icon-button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
+.atil-shell .hsm-editor .wb-navigator .wb-pane-title>span+span{margin-right:auto;color:var(--muted);font:12px var(--mono)}
+.atil-shell .hsm-editor .wb-navigator .wb-project-name{padding:0 7px 8px}
+.atil-shell .hsm-editor .wb-project-name input{width:100%;font-weight:550}
+.atil-shell .hsm-editor .wb-navigator .wb-outline-search{margin:0 7px 12px;width:calc(100% - 14px)}
+.atil-shell .hsm-editor .wb-outline-hint{margin:-1px 9px 8px;font-size:11px;color:var(--muted)}
+.atil-shell .hsm-editor .wb-state-tree{padding-inline:2px}
+.atil-shell .hsm-editor .wb-outline-row{border-radius:8px;min-height:35px;margin-block:2px}
+.atil-shell .hsm-editor .wb-outline-row.is-current{background:var(--surface);border-color:var(--panel-edge)}
+.atil-shell .hsm-editor .wb-outline-row.is-current .wb-outline-select{font-weight:600;color:var(--accent)}
+.atil-shell .hsm-editor .wb-outline-select{gap:6px}
+.atil-shell .hsm-editor .wb-outline-select>span:first-of-type{white-space:normal;overflow-wrap:anywhere}
+.atil-shell .hsm-editor .wb-initial-badge{font-size:0;line-height:0;width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.atil-shell .hsm-editor .wb-scope-body{fill:transparent;stroke:var(--line)}
+.atil-shell .hsm-editor .wb-edge-label-bg{fill:var(--surface);stroke:var(--panel-edge)}
+.atil-shell .hsm-editor .wb-edge text{font-size:12px;fill:var(--text)}
+.atil-shell .hsm-editor .wb-binding-summary{gap:3px;padding:8px 2px;border-bottom:1px solid var(--line)}
+.atil-shell .hsm-editor .wb-binding-summary:last-child{border:none}
+.atil-shell .hsm-editor .wb-binding-summary>span{font-family:inherit;color:var(--muted)}
+.atil-shell .hsm-editor .wb-binding-summary>span.wb-binding-issue{color:var(--red)}
+.atil-shell .hsm-editor .wb-binding-summary>code{font-size:13px}
+.atil-shell .hsm-editor .wb-pane-title .wb-inspector-intro input:not([type]){background:none;font-size:15px}
+.atil-shell .hsm-editor .wb-inspector-symbol{border:0;color:var(--accent)}
+.atil-shell .hsm-editor .wb-phase-heading>span,.atil-shell .hsm-editor .wb-data-binding-note,.atil-shell .hsm-editor .wb-property>span{font-family:inherit;font-size:12px;color:var(--muted)}
+.atil-shell .hsm-editor .wb-phase .wb-phase-binding .wb-phase-choice{font-size:14px;background:var(--wash);padding-block:7px;border-radius:7px}
+.atil-shell .hsm-editor .wb-shared-behavior{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:8px 0}
+.atil-shell .hsm-editor .wb-shared-behavior>.wb-open-shared{grid-column:1/-1;padding-inline:2px}
+.atil-shell .hsm-editor .wb-shared-behavior>button:not(.wb-open-shared){font-size:12px;color:var(--accent);padding:3px}
+.atil-shell .hsm-editor .wb-shared-behavior>span{font-size:12px}
+.atil-shell .hsm-editor .wb-node-summary text{font-size:16px;fill:var(--muted)}
+.atil-shell .hsm-editor .wb-node-summary text+text{font-size:16px;fill:var(--text)}
+.atil-shell .hsm-editor .wb-node.is-overview .wb-node-task,.atil-shell .hsm-editor .wb-node.is-overview .wb-node-phase{font-size:14px}
+.atil-shell .hsm-editor .wb-node.is-overview .wb-container-caption{font-size:13px}

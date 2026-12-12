@@ -1,4 +1,5 @@
 import {motion} from 'motion/react'
+import {springs} from '../../motion'
 import {confirmDialog, nameDialog} from '../../components/StudioDialogs'
 import {useState} from 'react'
 import {useLocale} from '../../locale'
@@ -26,7 +27,7 @@ export default function BehaviorLibrary({items,busy,loaded,error,onOpen,onCreate
   <header className="bw-assets-header"><div><h2>{t('行为树')}</h2><p>{t('组合任务，管理可复用的执行逻辑')}</p></div><div className="bw-assets-actions"><label className="bw-asset-import">{t('导入 XML')}<input type="file" accept=".xml" disabled={busy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)onImport(file)}}/></label><button className="bw-publish" disabled={busy||!loaded} onClick={()=>open('create')}><Icon name="plus"/>{t('新建行为树')}</button></div></header>
   <div className="bw-assets-search"><Icon name="search"/><input aria-label={t('搜索行为树或使用位置')} placeholder={t('搜索行为树或使用位置')} value={query} onChange={event=>setQuery(event.target.value)}/><span>{items.length}</span></div>
   <div className="bw-assets-list">
-   {filtered.map(item=><motion.article layoutId={"behavior-card-"+item.id} transition={{duration:.28,ease:[.2,0,0,1]}} className="bw-asset-row" key={item.id}>
+   {filtered.map(item=><motion.article layoutId={"behavior-card-"+item.id} transition={springs.panel} className="bw-asset-row" key={item.id}>
     <button className="bw-asset-open" onClick={()=>onOpen(item)} disabled={busy}><Icon name="tree"/><span><strong>{item.name}</strong><small>{t('{0} 个节点',{0:Object.values(item.document?.trees||{}).reduce((count:number,tree:any)=>count+Object.keys(tree.nodes).length,0)})}</small></span><Icon name="chevron"/></button>
     <div className="bw-asset-uses">{item.uses?.length?<details><summary>{t('{0} 处使用',{0:item.uses.length})}</summary>{item.uses.map((use:Json,index:number)=><span key={index}>{use.machine_name} / {use.state_name} / {phases[use.phase]}</span>)}</details>:<span>{t('尚未关联状态')}</span>}</div>
     <div className="bw-asset-actions"><button disabled={busy||!item.id.startsWith('draft_')} onClick={()=>open('rename',item)}>{t('重命名')}</button><button disabled={busy} onClick={()=>open('copy',item)}><Icon name="copy"/>{t('复制')}</button><button disabled={busy||!!item.uses?.length} title={item.uses?.length?t('解除状态关联后可删除'):t('删除行为树')} onClick={()=>open('delete',item)}><Icon name="trash"/>{t('删除')}</button></div>

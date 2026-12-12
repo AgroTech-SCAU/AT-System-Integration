@@ -42,7 +42,21 @@ export default function TreeCanvas({tree,layout,models={},selected,onSelect,onMo
   const zoom=Math.max(.18,Math.min(1,size.width/(maxX-minX),size.height/(maxY-minY)))
   setCamera({x:(size.width-(maxX-minX)*zoom)/2-minX*zoom,y:(size.height-(maxY-minY)*zoom)/2-minY*zoom,zoom})
  }
- useEffect(()=>{const observer=new ResizeObserver(entries=>{const r=entries[0]?.contentRect;if(r)setSize({width:r.width,height:r.height})});if(viewport.current)observer.observe(viewport.current);return()=>observer.disconnect()},[])
+ useEffect(()=>{
+  const element=viewport.current
+  if(!element)return
+  let previous:DOMRectReadOnly|undefined
+  const observer=new ResizeObserver(([{contentRect:r}])=>{
+   if(!r.width||!r.height)return
+   if(previous&&viewKey&&initialized.current&&!drag.current){
+    const current=cameraRef.current
+    directCamera({...current,x:current.x+(r.width-previous.width)/2,y:current.y+(r.height-previous.height)/2})
+   }
+   previous=r;setSize({width:r.width,height:r.height})
+  })
+  observer.observe(element)
+  return()=>observer.disconnect()
+ },[viewKey])
  const identity=viewKey||tree.tree_id||tree.root_id
  useEffect(()=>{if(size.width<=0||size.height<=0||initialized.current===identity)return;if(initialized.current)savedViews.current[initialized.current]=cameraRef.current;initialized.current=identity;setMenu(null);const saved=savedViews.current[identity];if(saved)setCamera(saved);else fitView()},[identity,size.width,size.height])
  useEffect(()=>{if(layoutKey)fitView()},[layoutKey])
@@ -82,7 +96,7 @@ export default function TreeCanvas({tree,layout,models={},selected,onSelect,onMo
      onClick={event=>{event.stopPropagation();onSelect(id)}} onDoubleClick={()=>onOpen?.(id)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();onOpen?.(id);onSelect(id)}}}
      onPointerDown={event=>{if(event.button!==0||space.current)return;event.stopPropagation();setMenu(null);const shown=response.current();directCamera({x:shown.x,y:shown.y,zoom:shown.scale});onSelect(id);viewport.current?.focus({preventScroll:true});if(!onMove)return;svg.current?.setPointerCapture(event.pointerId);drag.current={kind:'node',id,x:p[0],y:p[1],px:event.clientX,py:event.clientY};setMoving(id)}}>
      <rect className="bw-node-surface" width={WIDTH} height={HEIGHT} rx="9"/><path className="bw-node-glyph" d={canContain(id)?'M13 17h12M13 23h12M13 29h12':'m14 17 11 6-11 6Z'}/>
-     <text className="bw-node-title" x="35" y="26">{label(id).slice(0,18)}</text><text className="bw-node-detail" x="13" y="49">{states[id]&&states[id]!=='IDLE'?states[id]:node.registration_id==='SubTree'?node.attributes.ID:order?t('执行位置 {0}',{0:order}):t('执行起点')}{collapsed?t(' · 已折叠'):''}</text>
+     <title>{label(id)}</title><text className="bw-node-title" x="35" y="26">{label(id).replace(/(.{9}).{2,}/u,'$1…')}</text><text className="bw-node-detail" x="13" y="49">{states[id]&&states[id]!=='IDLE'?states[id]:node.registration_id==='SubTree'?node.attributes.ID:order?t('执行位置 {0}',{0:order}):t('执行起点')}{collapsed?t(' · 已折叠'):''}</text>
      {issues.length>0&&<g className={'bw-node-issue'+(hasError?'':' is-pending')} transform={`translate(${WIDTH-12} 12)`}><circle r="4"/><title>{issues.map(d=>t(d.reason)).join('\n')}</title></g>}
      {onReparent&&available(id)&&<circle className="bw-node-handle" cx={WIDTH/2} cy={HEIGHT} r="6" role="button" tabIndex={0} aria-label={t('添加子节点')} onKeyDown={event=>{if(event.key==='Enter'){event.stopPropagation();onAddAt?.(id)}}} onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();svg.current?.setPointerCapture(event.pointerId);drag.current={kind:'connect',id,...point(event.clientX,event.clientY)};setConnection({id,...point(event.clientX,event.clientY)})}}/>}
     </g>})}
