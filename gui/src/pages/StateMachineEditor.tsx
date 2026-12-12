@@ -5,7 +5,7 @@ import DisclosureCard from '../components/DisclosureCard'
 import {arrangeHsmPositions} from './hsm-layout'
 import {confirmDialog, nameDialog, unsavedDialog, deferNavigation, reportError} from '../components/StudioDialogs'
 import {AnimatePresence, motion} from 'motion/react'
-import {springs, fade} from '../motion'
+import {springs, fade, isComposingKey, preferredScrollBehavior} from '../motion'
 import {SpatialPanel} from '../components/SpatialPanel'
 import {useLocale} from '../locale'
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type DragEvent,type ReactNode} from 'react'
@@ -16,7 +16,7 @@ import WorkflowPreparation,{useWorkflowPreparation} from './WorkflowPreparation'
 import type {Json,PageProps} from './shared'
 import type {Workspace} from '../types'
 import DataContractEditor from './DataContractEditor'
-import DataBindingField,{type BindingChoice,type BindingDataPath,type BindingPathStep} from './DataBindingField'
+import DataBindingField,{BindingSummary,type BindingChoice,type BindingDataPath,type BindingPathStep} from './DataBindingField'
 import type {StudioLocation} from '../studio-links'
 import {activeStatus,blankMachine,canReparent,descendants,diagnoseMachine,eventBranches,fingerprint,isFallback,isIdentifier,normalizeInitials,reorderState,snapshotOf,statePath,transitionPlan,type Diagnostic,type MachineSnapshot,type MachineState,type SavedMachine,type Scalar,type Transition} from './hsm-model'
 import './hsm-workbench.css'
@@ -55,6 +55,9 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  const [historyEvent,setHistoryEvent]=useState<Json|null>(null)
  const studioSeen=useRef<StudioLocation|null>(null)
  const [phaseQuery,setPhaseQuery]=useState('')
+ const [treeUses,setTreeUses]=useState<Record<string,number>|null>(null)
+ const [width,setWidth]=useState(0),[preferredPane,setPreferredPane]=useState<'outline'|'inspector'>('inspector')
+ const compact=width>0&&width<888,narrow=width>0&&width<640
  const {t}=useLocale()
 
  const [loadAttempt,setLoadAttempt]=useState(0),[checkResult,setCheckResult]=useState<CheckResult|null>(null)
@@ -63,8 +66,10 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  const [draftId,setDraftId]=useState(newMachineId),[robotKey,setRobotKey]=useState(''),[reveal,setReveal]=useState<{id:string;nonce:number}>()
  const [savedFingerprint,setSavedFingerprint]=useState(()=>fingerprint(blankMachine(t))),[loaded,setLoaded]=useState(false)
  const [selected,setSelected]=useState('workflow'),[edgeIndex,setEdgeIndex]=useState<number|null>(null),[scope,setScope]=useState('workflow')
- const [outlineOpen,setOutlineOpen]=useState(true),[inspectorOpen,setInspectorOpen]=useState(false)
+ const [outlineOpen,setOutlineOpen]=useState(true),[inspectorOpen,showInspector]=useState(false)
+ function setInspectorOpen(open:boolean){if(open)setPreferredPane('inspector');else if(narrow)setOutlineOpen(false);showInspector(open)}
  const [sectionOpen,setSectionOpen]=useState<Record<string,boolean>>({})
+ const [bindingFocus,setBindingFocus]=useState<{id:string;phase:Phase;field?:string}|null>(null)
  const sectionProps=(name:string)=>({open:!!sectionOpen[selected+':'+name],onOpenChange:(open:boolean)=>setSectionOpen(previous=>({...previous,[selected+':'+name]:open}))})
  const [collapsed,setCollapsed]=useState<Set<string>>(new Set(['workflow'])),[filter,setFilter]=useState(''),[dropTarget,setDropTarget]=useState<StateDrop|null>(null)
  const draggedState=useRef('')
@@ -95,7 +100,7 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   if(!key||h.key!==key||now-h.at>650){h.past=[...h.past.slice(-79),before]}
   h.future=[];h.key=key;h.at=now;setHistoryCount({past:h.past.length,future:0});setEditor(next);const changed=before.document.states.filter(state=>state.initial&&next.document.states.some(item=>item.id===state.id&&item.initial!==state.initial));setNotice(changed.length?t('初始子状态已调整：{0}',{0:changed.map(state=>{const nextParent=next.document.states.find(item=>item.id===state.id);return state.label+' → '+(next.document.states.find(item=>item.id===nextParent?.initial)?.label||t('无'))}).join(' · ')}):'');setSaveFailedAt('')
  },[setEditor,t])
- const selectState=(id:string,locate=false)=>{if(locate)setCollapsed(previous=>{const next=new Set(previous);for(const parent of statePath(document,id))next.delete(parent);return next});setSelected(id);setEdgeIndex(null);setPhaseMenu(null);if(locate){const item=document.states.find(s=>s.id===id);if(item){setScope(item.parent||document.initial);setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))}}}
+ const selectState=(id:string,locate=false)=>{if(document.states.find(item=>item.id===id)?.do||inspectorOpen||locate)setInspectorOpen(true);if(locate)setCollapsed(previous=>{const next=new Set(previous);for(const parent of statePath(document,id))next.delete(parent);return next});setSelected(id);setEdgeIndex(null);setPhaseMenu(null);if(locate){const item=document.states.find(s=>s.id===id);if(item){setScope(item.parent||document.initial);setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))}}}
  const selectEdge=(index:number)=>{setEdgeIndex(index);setPhaseMenu(null);setInspectorOpen(true)}
  const openScope=(id:string)=>{setScope(id);setSelected(id);setEdgeIndex(null);setPhaseMenu(null)}
  const undo=useCallback((redo=false)=>{
@@ -121,8 +126,7 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  function freezePositions(draft:MachineSnapshot){draft.layout.positions={...automaticHsmLayout(draft.document.states,draft.layout.positions,draft.document.transitions).positions,...draft.layout.positions}}
  function removeSelection(stateId=selected,transitionIndex=edgeIndex){
   if(transitionIndex!==null){edit(draft=>{draft.document.transitions.splice(transitionIndex,1)});setEdgeIndex(null);return}
-  const checkKey=(current?.id||draftId)+'|'+currentFingerprint+'|'+JSON.stringify([rosTasks,definitions])
- const state=document.states.find(item=>item.id===stateId)
+  const state=document.states.find(item=>item.id===stateId)
   if(!state||state.id===document.initial)return
   const doomed=descendants(document,state.id),parent=state.parent||document.initial
   edit(draft=>{freezePositions(draft);draft.document=normalizeInitials({...draft.document,states:draft.document.states.filter(s=>!doomed.has(s.id)),transitions:draft.document.transitions.filter(t=>!doomed.has(t.source)&&!doomed.has(t.target))});draft.layout.positions=Object.fromEntries(Object.entries(draft.layout.positions).filter(([id])=>!doomed.has(id)))})
@@ -212,7 +216,15 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   setDraftId(newMachineId())
   const next={...blankMachine(t),title:name.trim()};setCurrent(null);setEditor(next);setSavedFingerprint('');setSelected(next.document.initial);setScope('workflow');setEdgeIndex(null);setError('');setNotice(t('状态机已创建，尚未保存'));setSaveFailedAt('');resetHistory()
  }
+ async function refreshTreeUses(){
+  // State references use the open draft below, tree references come from the task catalog
+  try{
+   const {uses}=await client.request<{uses:Record<string,{kind:string}[]>}>('/ros/task-uses')
+   if(alive.current)setTreeUses(Object.fromEntries(Object.entries(uses).map(([id,rows])=>[id,rows.filter(row=>row.kind==='tree').length])))
+  }catch{if(alive.current)setTreeUses(null)}
+ }
  async function refreshCatalog(){
+  void refreshTreeUses()
   const [machineData,treeData,taskData]=await Promise.all([client.request<Json>('/state-machines'),client.request<Json>('/trees/behaviors'),client.request<Json>('/ros/tasks')])
   if(!alive.current)return
   setMachines(machineData.machines||[]);setDefinitions(treeData.definitions||[]);setRosTasks(taskData.tasks||[])
@@ -269,9 +281,15 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    setError(message);setCheckResult({key,status:'failed',message,issues})
   }finally{busyRef.current=false;if(alive.current)setBusy(null)}
  }
+ function revealBinding(id:string,phase:Phase,field?:string){
+  setInspectorOpen(true)
+  setSectionOpen(previous=>({...previous,...(phase==='do'?{}:{[id+':behaviors']:true}),[id+':bindings:'+phase]:!!field||previous[id+':bindings:'+phase]}))
+  setBindingFocus({id,phase,field})
+ }
  function locateIssue(issue:CheckIssue){
   if(issue.stateId)selectState(issue.stateId,true)
   if(issue.edgeIndex!==undefined)selectEdge(issue.edgeIndex)
+  if(issue.stateId&&issue.phase&&issue.path?.startsWith('bindings.')){revealBinding(issue.stateId,issue.phase,issue.path);return}
   if(issue.stateId&&issue.phase){openTask(issue.phase,undefined,issue.stateId);setInspectorOpen(true);return}
   if(issue.taskId){
    const owner=document.states.find(item=>(['entry','do','exit'] as Phase[]).some(phase=>item[phase]==='ros:'+issue.taskId))
@@ -291,7 +309,13 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   try{await client.request(`/state-machines/${current.id}`,'DELETE');setMachines(previous=>previous.filter(item=>item.id!==current.id));const next=blankMachine(t);setCurrent(null);setEditor(next);setSavedFingerprint('');setSelected(next.document.initial);setScope('workflow');setEdgeIndex(null);setNotice(t("定义已删除"));setDraftId(newMachineId());resetHistory()}catch(cause){setError(errorMessage(cause,t))}finally{busyRef.current=false;setBusy(null)}
  }
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
- useEffect(()=>{setCollapsed(new Set(document.states.filter(state=>document.states.some(child=>child.parent===state.id)).map(state=>state.id)));setSectionOpen({})},[current?.id,draftId,loaded])
+ useEffect(()=>{
+  const observer=new ResizeObserver(([entry])=>{if(entry.contentRect.width)setWidth(entry.contentRect.width)})
+  observer.observe(editor.current!)
+  return()=>observer.disconnect()
+ },[])
+ useEffect(()=>{if(loaded)void refreshTreeUses()},[loaded,client])
+ useEffect(()=>{setCollapsed(new Set(document.states.filter(state=>state.parent&&!statePath(document,selected).includes(state.id)&&document.states.some(child=>child.parent===state.id)).map(state=>state.id)));setSectionOpen({})},[current?.id,draftId,loaded])
  useEffect(()=>{
   let valid=true;const generation=++epoch.current;setLoaded(false)
   Promise.all([client.request<Json>('/state-machines'),client.request<Json>('/trees/behaviors'),client.request<Json>('/ros/tasks'),client.request<Json>('/robot-systems')]).then(([machineData,treeData,taskData,robots])=>{
@@ -319,7 +343,7 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   return()=>{valid=false}
  },[client,loadAttempt,setEditor])
  useEffect(()=>{
-  if(!loaded||!studioLocation||studioSeen.current===studioLocation||(!studioLocation.machineId&&!studioLocation.stateId))return
+  if(!loaded||!studioLocation||studioLocation.taskId||studioLocation.treeId||studioSeen.current===studioLocation||(!studioLocation.machineId&&!studioLocation.stateId))return
   const target=studioLocation.machineId?machines.find(item=>item.id===studioLocation.machineId):current
   if(studioLocation.machineId&&!target)return
   studioSeen.current=studioLocation
@@ -331,15 +355,8 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    setCollapsed(previous=>{const next=new Set(previous);for(const identity of statePath(spec,id))next.delete(identity);return next})
    setReveal(previous=>({id,nonce:(previous?.nonce||0)+1}))
    if(studioLocation.section==='diagnostics')setBottom('diagnostics')
-   requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    const phase=studioLocation.field?.match(/(?:^|\.)(entry|do|exit)(?:\.|$)/)?.[1]
-    const port=studioLocation.field?.split('.').at(-1)
-    const scope=phase?editor.current?.querySelector<HTMLElement>(`[data-state-phase="${phase}"]`):editor.current
-    const target=port?Array.from(scope?.querySelectorAll<HTMLElement>('[data-binding-field]')||[]).find(row=>row.dataset.bindingField===port):scope?.querySelector<HTMLElement>('.wb-phase-data')
-    if(!target)return
-    for(let card=target.closest('.disclosure-card');card;card=card.parentElement?.closest('.disclosure-card')||null){const toggle=card.querySelector<HTMLButtonElement>(':scope > .disclosure-card-heading .disclosure-card-toggle');if(toggle?.getAttribute('aria-expanded')==='false')toggle.click()}
-    requestAnimationFrame(()=>{target.scrollIntoView({block:'center',behavior:'smooth'});target.querySelector<HTMLElement>('button,input,select,textarea')?.focus({preventScroll:true})})
-   }))
+   const phase=studioLocation.field?.match(/(?:^|\.)(entry|do|exit)(?:\.|$)/)?.[1] as Phase|undefined
+   if(phase||studioLocation.field)revealBinding(id,phase||'do',studioLocation.field)
   })().catch(cause=>setError(errorMessage(cause,t)))
  },[loaded,studioLocation,machines,current?.id])
  useEffect(()=>{
@@ -374,11 +391,14 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
  },[document,scope,selected,edgeIndex])
  useEffect(()=>{
   const keydown=(event:KeyboardEvent)=>{
-   if(!editor.current||!editor.current.getClientRects().length)return
+   if(!editor.current||!editor.current.getClientRects().length||editor.current.closest('[hidden],[inert],[aria-hidden=true]')||isComposingKey(event))return
    if(event.defaultPrevented)return
    const target=event.target as HTMLElement,input=target.closest('input,textarea,select,[contenteditable="true"]')
    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void save();return}
    if(input)return
+   if(event.key==='Escape'&&narrow&&!phaseMenu&&!addMenu&&(hasOutline||hasInspector)){
+    setInspectorOpen(false);setOutlineOpen(false);editor.current.querySelector<HTMLElement>('.wb-canvas-surface')?.focus();return
+   }
    if(event.altKey&&!event.ctrlKey&&!event.metaKey&&edgeIndex===null&&(event.key==='ArrowUp'||event.key==='ArrowDown')&&editor.current.contains(target)){event.preventDefault();moveState(selected,event.key==='ArrowUp'?-1:1);return}
    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='z'){event.preventDefault();undo(event.shiftKey);return}
    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='y'){event.preventDefault();undo(true);return}
@@ -402,7 +422,18 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   {branches.map(({edge,index},position)=><div className={'wb-branch-item'+(edgeIndex===index?' is-current':'')} key={index}><button onClick={()=>setEdgeIndex(index)}><span>{isFallback(edge)?t('其他情况'):t('条件 {0}',{0:position+1})}</span><small>{document.states.find(item=>item.id===edge.target)?.label}</small></button>{!isFallback(edge)&&<div><button aria-label={t('提高分支优先级')} disabled={position===0} onClick={()=>moveBranch(index,-1)}>↑</button><button aria-label={t('降低分支优先级')} disabled={!branches[position+1]||isFallback(branches[position+1].edge)} onClick={()=>moveBranch(index,1)}>↓</button></div>}</div>)}
  </DisclosureCard>
  const stateNames=(identities:string[])=>identities.map(identity=>document.states.find(item=>item.id===identity)?.label||identity).join(' → ')||t('无')
- const referenceUses=(reference:string)=>[...machines.filter(machine=>machine.id!==current?.id).map(machine=>machine.document),document].flatMap(item=>item.states).reduce((count,item)=>count+(['entry','do','exit'] as const).filter(phase=>item[phase]===reference).length,0)
+ function sharedTask(phase:Phase,reference:string){
+  const counts=[...machines.filter(machine=>machine.id!==current?.id).map(machine=>machine.document),document].map(spec=>
+   spec.states.reduce((count,item)=>count+(['entry','do','exit'] as const).filter(key=>item[key]===reference).length,0)
+  )
+  const flows=counts.filter(Boolean).length,refs=counts.reduce((a,b)=>a+b,0),trees=reference.startsWith('ros:')?treeUses?.[reference.slice(4)]||0:0
+  return <div className="wb-shared-behavior">
+   <button className="wb-open-shared" onClick={()=>openTask(phase)}>{t('编辑共享任务')}{tinyIcon('chevron')}</button>
+   <span>{t('{0} 个流程 · {1} 处状态引用',{0:flows,1:refs})}{trees>0&&' · '+t('{0} 处行为树引用',{0:trees})}</span>
+   {reference.startsWith('ros:')&&!treeUses&&<span>{t('行为树引用数待确认')}</span>}
+   {refs+trees>1&&<button disabled={!!busy} onClick={()=>void copyPhase(phase)}>{t('复制为独立行为')}</button>}
+  </div>
+ }
  async function copyPhase(phase:Phase){
   const reference=state?.[phase]
   if(!reference||busyRef.current)return
@@ -449,10 +480,17 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    variable:source.bindings?.[sourcePhase]?.outputs?.[port]||(port in document.variables?port:undefined),
    previous:source.id===selected?phases.indexOf(sourcePhase)<phases.indexOf(phase):ancestors.includes(source.id)?sourcePhase==='entry':predecessors.has(source.id)
   }))))
-  const connect=(direction:'inputs'|'outputs',port:string,value:string)=>edit(draft=>{
+  const connect=async(direction:'inputs'|'outputs',port:string,value:string)=>{
+   const producer=value.startsWith('@source:')?sources[Number(value.slice(8))]:undefined
+   if(producer){
+    const before=snapshotRef.current
+    const confirmed=await confirmDialog(t('同时关联「{0}」的输出并声明流程变量',{0:producer.label}),'关联来源输出')
+    if(!confirmed||before!==snapshotRef.current)return
+   }
+   edit(draft=>{
    const item=draft.document.states.find(item=>item.id===selected)!;item.bindings??={};item.bindings[phase]??={};const mapping=item.bindings[phase]![direction]??={}
    if(!value){delete mapping[port];return}
-   const source=value.startsWith('@source:')?sources[Number(value.slice(8))]:undefined
+   const source=producer
    if(source||value==='@new'){
     const base=((source?.port||port).replace(/[^a-z0-9_]/g,'_').replace(/^[^a-z]+/,'')||'data').slice(0,48)
     let variable=source?.variable
@@ -462,7 +500,8 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
     if(source){const producer=draft.document.states.find(item=>item.id===source.state)!;producer.bindings??={};producer.bindings[source.phase]??={};producer.bindings[source.phase]!.outputs??={};producer.bindings[source.phase]!.outputs![source.port]=variable}
     mapping[port]=variable
    }else mapping[port]=value
-  })
+   })
+  }
   type StatePort={state:string;phase:Phase;port:string;variable?:string}
   const declaredOutputs:StatePort[]=[...sources,...Object.keys(ports.outputs).map(port=>({state:selected,phase,port,variable:state.bindings?.[phase]?.outputs?.[port]||(port in document.variables?port:undefined)}))]
   const declaredInputs:StatePort[]=Object.keys(ports.outputs).length?document.states.flatMap(owner=>phases.flatMap(ownerPhase=>Object.keys(behaviorPorts(owner[ownerPhase]).inputs).map(port=>({state:owner.id,phase:ownerPhase,port,variable:owner.bindings?.[ownerPhase]?.inputs?.[port]||(port in document.variables?port:undefined)})))):[]
@@ -498,8 +537,26 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    const destinations=variable?declaredInputs.filter(owner=>owner.variable===variable):[]
    return destinations.length?destinations.map(owner=>({label:ownerLabel(owner),steps:[...sourceSteps,behaviorStep(referenceAt(owner),owner.port,'后续任务输入'),endpointStep(referenceAt(owner),'inputs',owner.port)]})):[{label:t('后续输入待映射'),steps:[...sourceSteps,{label:'后续任务输入',pending:true},{label:'目标消息字段',pending:true}]}]
   }
-  if(!Object.keys(ports.inputs).length&&!Object.keys(ports.outputs).length)return null
-  return <DisclosureCard className="wb-phase-data" title={t("输入与输出")} count={Object.keys(ports.inputs).length+Object.keys(ports.outputs).length}>{!!Object.keys(ports.inputs).length&&<p className="wb-data-binding-note">{t('类型匹配后仍需校验执行路径，确认输入使用前已经产生')}</p>}{(['inputs','outputs'] as const).map(direction=>!!Object.keys(ports[direction]).length&&<div key={direction}><span className="wb-binding-direction">{t(direction==='inputs'?'输入':'输出')}</span>{Object.entries(ports[direction]).map(([port,raw])=>{
+  const directions=['inputs','outputs'] as const
+  const removed=directions.flatMap(direction=>Object.keys(state.bindings?.[phase]?.[direction]||{}).filter(port=>!Object.hasOwn(ports[direction],port)).map(port=>({direction,port})))
+  if(!Object.keys(ports.inputs).length&&!Object.keys(ports.outputs).length&&!removed.length)return null
+  const saved=current?.document.states.find(item=>item.id===selected),recorded=runtime?.definition?.document?.states?.find((item:MachineState)=>item.id===selected)
+  const summary=directions.flatMap(direction=>Object.keys(ports[direction]).sort((a,b)=>Number(!!state.bindings?.[phase]?.[direction]?.[b])-Number(!!state.bindings?.[phase]?.[direction]?.[a])).map(port=>{
+   const output=direction==='outputs'
+   const effective=(item:MachineState|undefined,variables?:Record<string,Scalar>)=>item?.bindings?.[phase]?.[direction]?.[port]||(variables&&Object.hasOwn(variables,port)?port:'')
+   const variable=effective(state,document.variables)
+   const initial=document.variables[variable],contract=document.variable_contracts?.[variable]
+   const pending=dirty&&(saved?.[phase]!==state[phase]||effective(saved,current?.document.variables)!==variable||JSON.stringify(current?.document.variables[variable])!==JSON.stringify(initial))
+   const producerNames=sources.filter(source=>source.variable===variable).sort((a,b)=>Number(b.previous)-Number(a.previous)).map(source=>document.states.find(owner=>owner.id===source.state)?.label||source.state)
+   const issue=variable&&!Object.hasOwn(document.variables,variable)?'已绑定来源不存在':contract?(output?contractReason(ports[direction][port],contract):contractReason(contract,ports[direction][port])):''
+   const observed=runtime&&variable&&statusConnected&&!historyEvent&&recorded?.[phase]===state[phase]&&effective(recorded,runtime?.definition?.document?.variables)===variable&&Object.hasOwn(runtime?.variables||{},variable)&&runtime.variables[variable]!==null?{value:runtime.variables[variable],live:currentRunning}:undefined
+   const task=!output&&!variable&&!state[phase]?.startsWith('ros:')?definitions.find(item=>item.id===state[phase]):undefined
+   const defaultValue=task?(Object.hasOwn(task.parameters||{},port)?task.parameters[port]:ports.inputs[port]?.default):undefined
+   return <BindingSummary key={direction+':'+port} port={port} variable={variable} output={output} initial={initial} sources={[...new Set(producerNames)]} draft={pending} observed={observed} issue={issue} defaultValue={defaultValue}/>
+  }))
+  return <><div className="wb-call-summary">{summary}</div>
+  <DisclosureCard className="wb-phase-data" title={t("改本次绑定")} {...sectionProps('bindings:'+phase)} count={summary.length+removed.length}>
+  {removed.map(({direction,port})=><div className="wb-data-binding-error" key={direction+port} data-binding-field={port} data-direction={direction}><code>{port}</code>{t('行为中已不存在此输入输出字段')}<button onClick={()=>void connect(direction,port,'')}>{t('解除关联')}</button></div>)}{!!Object.keys(ports.inputs).length&&<p className="wb-data-binding-note">{t('类型匹配后仍需校验执行路径，确认输入使用前已经产生')}</p>}{(['inputs','outputs'] as const).map(direction=>!!Object.keys(ports[direction]).length&&<div key={direction}><span className="wb-binding-direction">{t(direction==='inputs'?'输入':'输出')}</span>{Object.entries(ports[direction]).map(([port,raw])=>{
    const contract=raw as DataContract,binding=state.bindings?.[phase]?.[direction]?.[port]||(port in document.variables?port:'')
    const choices:BindingChoice[]=Object.keys(document.variables).map(name=>{
     const candidate=document.variable_contracts?.[name],producers=sources.filter(source=>source.variable===name)
@@ -514,15 +571,13 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
     choices.push({value:'@source:'+index,label:t(source.previous?'前序任务输出':'其他任务输出')+' · '+source.label,contract:source.contract,reason,hint:t('选择后关联来源输出与流程变量'),priority:source.previous?0:2})
    })
    else choices.unshift({value:'@new',label:t('新建输出变量'),contract,priority:0})
-   return <DataBindingField key={port} name={port} label={t(phaseLabels[phase])+' · '+t(direction==='inputs'?'输入':'输出')+' · '+port} contract={contract} value={binding} choices={choices} paths={dataPaths(direction,port,binding)} output={direction==='outputs'} fallback={port in document.variables?t('同名变量')+' · '+port:direction==='inputs'?(state[phase]?.startsWith('ros:')?t('选择数据来源'):t('任务默认值')):t('不写入变量')} onChange={value=>connect(direction,port,value)} onManage={()=>setBottom('variables')}/>
-  })}</div>)}<button className="wb-text-button" onClick={()=>setBottom('variables')}>{t("管理状态变量 ")}{tinyIcon('chevron')}</button></DisclosureCard>
+   return <DataBindingField key={port} name={port} label={t(phaseLabels[phase])+' · '+t(direction==='inputs'?'输入':'输出')+' · '+port} contract={contract} value={binding} choices={choices} paths={dataPaths(direction,port,binding)} output={direction==='outputs'} fallback={port in document.variables?t('同名变量')+' · '+port:direction==='inputs'?(state[phase]?.startsWith('ros:')?t('选择数据来源'):t('任务默认值')):t('不写入变量')} onChange={value=>connect(direction,port,value)} onManage={()=>{setBottom('variables');if(narrow)setInspectorOpen(false)}}/>
+  })}</div>)}<button className="wb-text-button" onClick={()=>{setBottom('variables');if(narrow)setInspectorOpen(false)}}>{t("管理状态变量 ")}{tinyIcon('chevron')}</button></DisclosureCard></>
  }
  const phaseDefinitions=(phase:Phase)=>definitions.filter(item=>item.id===state?.[phase]||!item.draft_id||!definitions.some(other=>other.id===item.draft_id))
  const phaseEditor=(phase:Phase)=>state&&<div className={'wb-phase'+(phase==='do'?' is-main':'')} key={phase} data-state-phase={phase}>
-  <div className="wb-phase-heading"><span>{t(phaseLabels[phase])}</span></div>
-  <div className="wb-phase-binding"><button className="wb-phase-choice" onClick={()=>state[phase]?openTask(phase):setPhaseMenu(phaseMenu===phase?null:phase)}>{state[phase]?taskLabels[state[phase]!]||t("原行为不可用"):t("添加行为")}</button><button className="wb-icon-button" aria-label={t("选择状态行为")} onClick={()=>{setPhaseMenu(phaseMenu===phase?null:phase);setPhaseQuery('')}}>{tinyIcon('plus')}</button></div>
-  {state[phase]&&referenceUses(state[phase]!)>1&&<div className="wb-shared-behavior"><small>{t('被 {0} 处引用，直接编辑会同步影响这些位置',{0:referenceUses(state[phase]!)})}</small><button disabled={!!busy} onClick={()=>void copyPhase(phase)}>{t('复制为独立行为')}</button></div>}
-  {phaseBindings(phase)}
+  <div className="wb-phase-heading"><span>{phase==='do'?t('本次调用')+' · '+t(phaseLabels[phase]):t(phaseLabels[phase])}</span></div>
+  <div className="wb-phase-binding"><button className="wb-phase-choice" aria-expanded={phaseMenu===phase} onClick={()=>{setPhaseMenu(phaseMenu===phase?null:phase);setPhaseQuery('')}}><span>{state[phase]?taskLabels[state[phase]!]||t("原行为不可用"):t("添加行为")}</span>{tinyIcon(state[phase]?'chevron':'plus')}</button></div>
   {phaseMenu===phase&&<div className="wb-behavior-picker" role="dialog" aria-label={t("选择状态行为")}>
    <input autoFocus type="search" value={phaseQuery} placeholder={t("搜索任务或行为树")} onChange={event=>setPhaseQuery(event.target.value)}/>
    <p className="wb-picker-context">{state.label} · {t(phaseLabels[phase])}</p>
@@ -533,15 +588,35 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    <div className="wb-phase-create"><button onClick={()=>openTask(phase,'ros')}>{tinyIcon('plus')}{t("新建任务")}</button><button onClick={()=>openTask(phase,'tree')}>{tinyIcon('plus')}{t("新建行为树")}</button></div>
    {state[phase]&&<button className="wb-text-button" onClick={()=>bindPhase(selected,phase,'')}>{t("解除关联")}</button>}
   </div>}
+  {phaseBindings(phase)}
+  {state[phase]&&sharedTask(phase,state[phase]!)}
  </div>
  const startupPath:string[]=[];let startup=document.states.find(item=>item.id===document.initial);while(startup&&!startupPath.includes(startup.id)){startupPath.push(startup.id);startup=document.states.find(item=>item.id===startup?.initial)}
  const startupLabel=startupPath.map(id=>document.states.find(item=>item.id===id)?.label).join(' → ')
- const hasOutline=outlineOpen,hasInspector=inspectorOpen
+ const hasInspector=inspectorOpen&&(!compact||!outlineOpen||preferredPane==='inspector')
+ const hasOutline=outlineOpen&&(!compact||!hasInspector)&&(!narrow||preferredPane==='outline')
+ useEffect(()=>{
+  if(!bindingFocus||bindingFocus.id!==selected||!hasInspector)return
+  const phase=editor.current?.querySelector<HTMLElement>('[data-state-phase="'+bindingFocus.phase+'"]')
+  if(!phase||phase.closest('[hidden],[inert]'))return
+  const port=bindingFocus.field?.split('.').at(-1),direction=bindingFocus.field?.match(/(?:^|\.)(inputs|outputs)\./)?.[1]
+  const row=Array.from(phase.querySelectorAll<HTMLElement>('[data-binding-field]')).find(item=>item.dataset.bindingField===port&&(!direction||item.dataset.direction===direction))
+  const target=row?.querySelector<HTMLElement>('button')||phase.querySelector<HTMLElement>('.wb-phase-choice')
+  if(!target)return
+  target.focus({preventScroll:true})
+  const scroll=()=>{if(!target.closest('[hidden],[inert]'))target.scrollIntoView({block:'nearest',behavior:preferredScrollBehavior()})}
+  scroll()
+  const observer=new ResizeObserver(scroll)
+  for(let parent=target.parentElement;parent&&parent!==editor.current;parent=parent.parentElement)if(parent.classList.contains('disclosure-card-collapse'))observer.observe(parent)
+  const done=()=>setBindingFocus(null)
+  target.addEventListener('blur',done)
+  return()=>{observer.disconnect();target.removeEventListener('blur',done)}
+ },[bindingFocus,selected,hasInspector])
  return <div ref={editor} className={'hsm-editor hsm-workbench'+(hasOutline?' has-outline':'')+(hasInspector?' has-inspector':'')} >
   <header className="wb-toolbar">
-   <div className="wb-toolbar-group"><button className="wb-icon-button" title={t("显示状态目录")} aria-label={t("显示状态目录")} aria-pressed={hasOutline} onClick={()=>{setOutlineOpen(!outlineOpen)}}>{tinyIcon('outline')}</button><div className="wb-document-picker"><StudioSelect label={t('选择状态机')} value={current?.id||draftId} disabled={!!busy} options={[...(!current?[{value:draftId,label:title||t('未命名状态机'),hint:t('尚未保存')}]:[]),...machines.map(machine=>({value:machine.id,label:machine.id===current?.id?title||t('未命名状态机'):machine.name}))]} onChange={id=>{if(id===current?.id||id===draftId)return;const item=machines.find(machine=>machine.id===id);if(item)void loadMachine(item)}}/></div><button className="wb-icon-button" title={t("新建状态机")} aria-label={t("新建状态机")} disabled={!!busy} onClick={create}>{tinyIcon('plus')}</button></div>
+   <div className="wb-toolbar-group"><button className="wb-icon-button" title={t("显示状态目录")} aria-label={t("显示状态目录")} aria-pressed={hasOutline} onClick={()=>{setPreferredPane('outline');setOutlineOpen(!hasOutline)}}>{tinyIcon('outline')}</button><div className="wb-document-picker"><StudioSelect label={t('选择状态机')} value={current?.id||draftId} disabled={!!busy} options={[...(!current?[{value:draftId,label:title||t('未命名状态机'),hint:t('尚未保存')}]:[]),...machines.map(machine=>({value:machine.id,label:machine.id===current?.id?title||t('未命名状态机'):machine.name}))]} onChange={id=>{if(id===current?.id||id===draftId)return;const item=machines.find(machine=>machine.id===id);if(item)void loadMachine(item)}}/></div><button className="wb-icon-button" title={t("新建状态机")} aria-label={t("新建状态机")} disabled={!!busy} onClick={create}>{tinyIcon('plus')}</button></div>
    <div className="wb-toolbar-middle"><button title={t("撤销 ⌘Z / Ctrl+Z")} aria-label={t("撤销")} disabled={!historyCount.past} onClick={()=>undo()}>{tinyIcon('undo')}</button><button title={t("重做 ⇧⌘Z / Ctrl+Shift+Z")} aria-label={t("重做")} disabled={!historyCount.future} onClick={()=>undo(true)}>{tinyIcon('redo')}</button><span className="wb-toolbar-rule"/></div>
-   <div className="wb-toolbar-group wb-toolbar-end"><span className={'wb-save-state'+(saveFailedAt?' is-error':'')} aria-live="polite">{busy==='save'?t("保存中"):saveFailedAt?t("尚未保存"):dirty?(currentRunning?t("草稿待保存"):t("有未保存修改")):current?t("已保存"):t('尚未保存')}</span><button className="wb-save-button" disabled={!!busy||!loaded||!dirty&&!!current} onClick={()=>void save()}>{t("保存")}</button><button className="wb-save-button" disabled={!!busy||!loaded} onClick={()=>void check()}>{t("校验")}</button><button className="wb-run-button" title={currentRunning?t("取消活动行为并等待停止确认，不执行状态退出任务"):t('启动路径：{0}',{0:startupLabel})} aria-label={currentRunning?t("取消运行"):t("运行状态机")} disabled={!!busy||preparation.canCancel||!loaded||(!currentRunning&&(!current||dirty||diagnostics.length>0||activeStatus(session?.status)))} onClick={()=>void execute(currentRunning?'stop':'start')}>{tinyIcon(currentRunning?'stop':'play')}<span>{currentRunning?t("取消运行"):t("运行")}</span></button><button className="wb-icon-button" title={t("显示检查器")} aria-label={t("显示检查器")} aria-pressed={inspectorOpen} onClick={()=>setInspectorOpen(!inspectorOpen)}>{tinyIcon('inspect')}</button></div>
+   <div className="wb-toolbar-group wb-toolbar-end"><span className={'wb-save-state'+(saveFailedAt?' is-error':'')} aria-live="polite">{busy==='save'?t("保存中"):saveFailedAt?t("尚未保存"):dirty?(currentRunning?t("草稿待保存"):t("有未保存修改")):current?t("已保存"):t('尚未保存')}</span><button className="wb-save-button" disabled={!!busy||!loaded||!dirty&&!!current} onClick={()=>void save()}>{t("保存")}</button><button className="wb-save-button" disabled={!!busy||!loaded} onClick={()=>void check()}>{t("校验")}</button><button className="wb-run-button" title={currentRunning?t("取消活动行为并等待停止确认，不执行状态退出任务"):t('启动路径：{0}',{0:startupLabel})} aria-label={currentRunning?t("取消运行"):t("运行状态机")} disabled={!!busy||preparation.canCancel||!loaded||(!currentRunning&&(!current||dirty||diagnostics.length>0||activeStatus(session?.status)))} onClick={()=>void execute(currentRunning?'stop':'start')}>{tinyIcon(currentRunning?'stop':'play')}<span>{currentRunning?t("取消运行"):t("运行")}</span></button><button className="wb-icon-button" title={t("显示检查器")} aria-label={t("显示检查器")} aria-pressed={hasInspector} onClick={()=>setInspectorOpen(!hasInspector)}>{tinyIcon('inspect')}</button></div>
   </header>
   <WorkflowPreparation preparation={preparation}/>
   <div className="wb-body">
@@ -560,9 +635,10 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
 
     </motion.section>}</AnimatePresence>
    </main>
-   <AnimatePresence initial={false}>{hasInspector&&<SpatialPanel width="var(--state-inspector-width)" className="wb-inspector" aria-label={t("检查器")}><div className="wb-pane-title"><span>{transition?t("转换检查器"):t("检查器")}</span><button className="wb-icon-button" aria-label={t("关闭检查器")} onClick={()=>setInspectorOpen(false)}>{tinyIcon('close')}</button></div><div className="wb-inspector-scroll">
+   <AnimatePresence initial={false}>{hasInspector&&<SpatialPanel width="var(--state-inspector-width)" className="wb-inspector" aria-label={t("检查器")}><div className="wb-pane-title"><span>{transition?t("转换检查器"):t("检查器")}</span><button className="wb-icon-button" aria-label={t("关闭检查器")} onClick={()=>{setInspectorOpen(false);editor.current?.querySelector<HTMLElement>('.wb-canvas-surface')?.focus()}}>{tinyIcon('close')}</button></div><div className="wb-inspector-scroll" key={transition?'edge:'+edgeIndex:selected}>
     {transition?<><div className="wb-inspector-intro"><span className="wb-inspector-symbol">{tinyIcon('branch')}</span><strong>{t("事件转换")}</strong><small>{document.states.find(s=>s.id===transition.source)?.label} → {document.states.find(s=>s.id===transition.target)?.label}</small></div><DisclosureCard key={edgeIndex+':source'} title={t('转换设置')}><Property label={t('触发来源')}><StudioSelect label={t('触发来源')} value={['completed','failed'].includes(transition.event)?transition.event:'custom'} options={[{value:'completed',label:t('状态期间行为完成'),hint:'completed'},{value:'failed',label:t('状态期间行为失败'),hint:'failed'},{value:'custom',label:t('自定义事件')}]} onChange={value=>changeTransition({event:value==='custom'?'custom_event':value})}/></Property>{!['completed','failed'].includes(transition.event)?<><Property label={t('事件标识')}><input aria-label={t('事件标识')} value={transition.event} maxLength={64} onChange={event=>changeTransition({event:event.target.value})}/></Property><p className="wb-subtle-text">{t('自定义事件需显式发送，error 不会自动代表行为失败')}</p></>:<p className="wb-subtle-text">{t('由状态期间行为自动产生，从行为所属状态向父级查找转换')}</p>}<Property label={t("来源状态")}><select value={transition.source} onChange={event=>changeTransition({source:event.target.value})}>{document.states.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></Property><Property label={t("目标状态")}><select value={transition.target} onChange={event=>changeTransition({target:event.target.value})}>{document.states.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></Property></DisclosureCard>{branchOrder}<DisclosureCard key={edgeIndex+':guard'} title={t("转换条件")}><Property label={t("比较方式")}><select value={isFallback(transition)?'otherwise':transition.guard?.operator} onChange={event=>{const key=transition.guard?.key||Object.keys(document.variables)[0];changeTransition({guard:{operator:event.target.value,key,value:key?document.variables[key]:undefined}})}}><option value="otherwise">{branches.length>1?t("其他情况"):t("始终允许")}</option><option value="equals">{t("等于")}</option><option value="not_equals">{t("不等于")}</option><option value="greater">{t("大于")}</option><option value="less">{t("小于")}</option></select></Property>{transition.guard?.operator&&!isFallback(transition)&&<><Property label={t("状态变量")}><select value={transition.guard.key||''} onChange={event=>changeTransition({guard:{...transition.guard!,key:event.target.value,value:document.variables[event.target.value]}})}><option value="" disabled>{t("选择变量")}</option>{Object.keys(document.variables).map(key=><option value={key} key={key}>{key}</option>)}</select></Property><Property label={t("比较值")}><ScalarInput key={'guard:'+edgeIndex} label={t("条件比较值")} onValidity={valid=>fieldValidity('guard:'+edgeIndex,valid)} value={transition.guard.value!==undefined?transition.guard.value:transition.guard.key&&transition.guard.key in document.variables?document.variables[transition.guard.key]:''} onChange={value=>changeTransition({guard:{...transition.guard!,value}})}/></Property>{!Object.keys(document.variables).length&&<button className="wb-text-button" onClick={()=>setBottom('variables')}>{t("添加状态变量")}</button>}</>}</DisclosureCard>{preview&&<DisclosureCard key={edgeIndex+':preview'} className="wb-transition-preview" title={t("转换预览")}><small>{t("未运行时按来源状态的初始路径预览")}</small>{(['exited','retained','entered'] as const).map((phase,index)=><div key={phase}><strong>{t(['依次退出','保持活动','依次进入'][index])}</strong><span>{preview[phase].length?preview[phase].map(id=><button key={id} className="wb-path-state" onClick={()=>selectState(id,true)}>{document.states.find(item=>item.id===id)?.label||id}</button>):t('无')}</span></div>)}<p className="wb-subtle-text">{t('先取消离开状态的持续行为，依次执行退出与进入行为，再启动新状态的持续行为')}</p><p className="wb-subtle-text">{t('保持活动的父状态不重复进出，其持续行为继续运行')}</p>{transition.source===transition.target&&<small>{t("自身转换不重新进入状态")}</small>}</DisclosureCard>}<button className="wb-delete-selection" onClick={()=>removeSelection()}>{t("删除转换")}</button></>:state?<><div className="wb-inspector-intro"><span className="wb-inspector-symbol">{tinyIcon(children(selected).length?'branch':'state')}</span><input ref={nameInput} aria-label={t("状态名称")} value={state.label} maxLength={80} onChange={event=>changeState(selected,{label:event.target.value})}/><small>{selected===document.initial?t("根状态"):children(selected).length?t("复合状态"):t("状态")}</small></div>
-     <DisclosureCard key={selected+':behaviors'} className="wb-state-behaviors" title={t("状态行为")} count={[state.entry,state.do,state.exit].filter(Boolean).length} summary={[state.entry,state.do,state.exit].filter(Boolean).map(reference=>taskLabels[reference!]).filter(Boolean).join(' · ')||t('尚未关联行为')} {...sectionProps('behaviors')}>{(['entry','do','exit'] as const).map(phaseEditor)}<p className="wb-subtle-text">{t('进入或退出行为失败会中止切换，不触发状态期间的失败事件')}</p></DisclosureCard>
+     {(!state.outcome||state.do)&&phaseEditor('do')}
+     <DisclosureCard key={selected+':behaviors'} className="wb-state-behaviors" title={t("进入与离开行为")} count={[state.entry,state.exit].filter(Boolean).length} summary={[state.entry,state.exit].filter(Boolean).map(reference=>taskLabels[reference!]).filter(Boolean).join(' · ')} {...sectionProps('behaviors')}>{(['entry','exit'] as const).map(phaseEditor)}<p className="wb-subtle-text">{t('进入或退出行为失败会中止切换，不触发状态期间的失败事件')}</p></DisclosureCard>
      <DisclosureCard key={selected+':transitions'} title={t("事件转换")} count={stateTransitions.length} summary={t('当前状态 {0} · 继承 {1}',{0:stateTransitions.filter(({edge})=>edge.source===selected).length,1:stateTransitions.filter(({edge})=>edge.source!==selected).length})} actions={<button className="wb-icon-button" aria-label={t("添加事件转换")} onClick={()=>connect(selected,document.states.find(s=>s.parent===state.parent&&s.id!==selected)?.id||selected)}>{tinyIcon('plus')}</button>}>{stateTransitions.length?<>{[false,true].map(inherited=>{const rows=stateTransitions.filter(({edge})=>(edge.source!==selected)===inherited);return rows.length>0&&<div className="wb-transition-group" key={String(inherited)}><h4>{t(inherited?'继承的转换':'当前状态的转换')}</h4>{rows.map(({edge,index})=>{const localFallback=inherited&&document.transitions.some(other=>other.event===edge.event&&isFallback(other)&&selectedPath.indexOf(other.source)>selectedPath.indexOf(edge.source));return <button className="wb-transition-row" key={index} onClick={()=>selectEdge(index)}><span>{edge.event==='completed'?t('行为完成'):edge.event==='failed'?t('行为失败'):edge.event||t('未命名事件')}</span><small>{inherited?t('继承自 {0}',{0:document.states.find(item=>item.id===edge.source)?.label})+' · ':''}{document.states.find(item=>item.id===edge.target)?.label}{inherited&&<em>{t(localFallback?'当前状态的同名事件由下级处理':'下级未匹配时处理')}</em>}</small>{tinyIcon('chevron')}</button>})}</div>})}<p className="wb-subtle-text">{t('事件从发生状态向上查找，父状态自身行为产生的事件不经过子状态')}</p></>:<p className="wb-subtle-text">{t('点击或拖动左右连接点创建转换')}</p>}</DisclosureCard>
      <DisclosureCard key={selected+':outcome'} title={t('状态语义')} summary={t(state.outcome==='success'?'成功终态':state.outcome==='failure'?'失败终态':'普通状态')}><Property label={t('状态语义')}><StudioSelect value={state.outcome||''} label={t('状态语义')} options={[{value:'',label:t('普通状态')},{value:'success',label:t('成功终态'),disabled:children(selected).length>0||!!state.do},{value:'failure',label:t('失败终态'),disabled:children(selected).length>0||!!state.do}]} onChange={value=>changeState(selected,{outcome:value?value as 'success'|'failure':undefined})}/></Property><p className="wb-subtle-text">{t('终态结束整个工作流，等待活动行为停止并执行退出行为后保存结果')}</p></DisclosureCard><DisclosureCard key={selected+':hierarchy'} title={t("状态层级")} count={children(selected).length} summary={state.parent?document.states.find(item=>item.id===state.parent)?.label:t("根状态")}>{state.parent&&<Property label={t("父状态")}><select value={state.parent} onChange={event=>reparent(selected,event.target.value)}>{document.states.filter(item=>canReparent(document,selected,item.id)).map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></Property>}{children(selected).length>0&&<><Property label={t("初始子状态")}><select value={state.initial||''} onChange={event=>changeState(selected,{initial:event.target.value})}>{children(selected).map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></Property><button className="wb-text-button" onClick={()=>openScope(selected)}>{t("进入子状态 ")}{tinyIcon('chevron')}</button></>}<button className="wb-text-button" onClick={()=>addState(selected)}>{t("添加子状态 ")}{tinyIcon('plus')}</button></DisclosureCard>
      <details className="wb-identity"><summary>{t("状态标识")}</summary><code>{state.id}</code></details>{state.id!==document.initial&&<button className="wb-delete-selection" onClick={()=>removeSelection()}>{t("删除状态")}{children(state.id).length?t("及子状态"):''}</button>}
