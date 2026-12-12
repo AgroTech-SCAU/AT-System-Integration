@@ -561,6 +561,7 @@ export const english: Record<string, string> = {
 
   "机器人存储位置": "Robot storage location",
   "打开工程": "Open project",
+  "打开工程失败": "Unable to open project",
   "打开机器人工程": "Open robot project",
   "工程目录": "Project directory",
   "新建工程请选择空目录": "Choose an empty directory for a new project",

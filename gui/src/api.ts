@@ -44,7 +44,15 @@ export class ApiClient {
       }
       return await response.json() as T
     } catch (error) {
-      const operation = method==='GET'?'读取失败':path.includes('/copy')?'创建副本失败':method==='DELETE'?'删除失败':path.includes('/start')||path.includes('/operations')?'执行请求失败':path.includes('/tasks')?'任务保存失败':path.includes('/state-machines')?'状态机操作失败':path.includes('/interface-workspaces')?'子系统工作区操作失败':'配置未能保存'
+      const operation = method==='GET'?'读取失败'
+        :path==='/robot-profiles/open'?'打开工程失败'
+        :path.includes('/copy')?'创建副本失败'
+        :method==='DELETE'?'删除失败'
+        :path.includes('/start')||path.includes('/operations')?'执行请求失败'
+        :path.includes('/tasks')?'任务保存失败'
+        :path.includes('/state-machines')?'状态机操作失败'
+        :path.includes('/interface-workspaces')?'子系统工作区操作失败'
+        :'配置未能保存'
       if (error instanceof ApiError) { error.operation ||= operation; throw error }
       if (timedOut) throw new ApiError('response', [{ path: '$', code: 'observation_timeout', reason: '请求等待超时，结果尚未确认，请查看运行状态' }], '请求等待超时')
       throw new ApiError('offline', [], operation)
