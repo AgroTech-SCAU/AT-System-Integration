@@ -16,6 +16,7 @@ export type HsmLayout={positions:Record<string,[number,number]>;runtime_view?:Re
 type RuntimeBehavior={state_id:string;phase:string;reference:string;status:string;finished_at?:string|null}
 export type HsmCanvasRuntime={status?:string;active?:string|null;behaviors?:RuntimeBehavior[]}
 type View={x:number;y:number;scale:number}
+type SavedView=View&{size?:{width:number;height:number}}
 export type ConnectionIntent={source:string;target:string;anchor:HTMLElement;point?:{parent:string;x:number;y:number};event?:string}
 type Side='input'|'output'
 type Connection={id:string;side:Side;x:number;y:number;target?:string}
@@ -49,7 +50,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
 
  const camera=useStudioCamera()
  const svg=useRef<SVGSVGElement>(null),surface=useRef<HTMLDivElement>(null),frame=useRef<number|null>(null),drag=useRef<Drag|null>(null)
- const views=useRef(new Map<string,View>()),space=useRef(false),marker=useId().replaceAll(':',''),renameCanceled=useRef(false)
+ const views=useRef(new Map<string,SavedView>()),space=useRef(false),marker=useId().replaceAll(':',''),renameCanceled=useRef(false)
  const [view,setView]=useState<View>({x:0,y:0,scale:1}),viewRef=useRef(view)
  const [size,setSize]=useState({width:700,height:400}),[preview,setPreview]=useState<{id:string;x:number;y:number}|null>(null)
  const [connection,setConnection]=useState<Connection|null>(null),[dragging,setDragging]=useState(false)
@@ -135,11 +136,12 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
   const key='atil.hsm.camera.'+viewId
   let saved=views.current.get(viewId)
   if(viewKey&&!saved)try{
-   const prior=JSON.parse(sessionStorage.getItem(key)||'null') as View|null
+   const prior=JSON.parse(sessionStorage.getItem(key)||'null') as SavedView|null
    if(prior&&[prior.x,prior.y,prior.scale].every(Number.isFinite)&&prior.scale>=.15&&prior.scale<=2.5)saved=prior
   }catch{}
-  if(saved)updateView(saved,true)
-  let initialized=false,previousSize:{width:number;height:number}|undefined
+  if(saved)updateView({x:saved.x,y:saved.y,scale:saved.scale},true)
+  // The inspector can still be sliding in when a previously hidden canvas is measured
+  let initialized=false,previousSize=saved?.size&&Number.isFinite(saved.size.width)&&Number.isFinite(saved.size.height)?saved.size:undefined
   const observer=new ResizeObserver(([entry])=>{
    const {width,height}=entry.contentRect
    if(!width||!height)return
@@ -147,7 +149,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
    if(!initialized&&!saved)fitRef.current()
    if(viewKey&&previousSize&&!drag.current){
     const camera=viewRef.current
-    updateView({...camera,x:camera.x+(width-previousSize.width)/2,y:camera.y+(height-previousSize.height)/2})
+    updateView({...camera,x:camera.x+(width-previousSize.width)/2,y:camera.y+(height-previousSize.height)/2},!!saved)
    }
    previousSize={width,height}
    initialized=true
@@ -156,8 +158,9 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
   return()=>{
    observer.disconnect()
    if(initialized){
-    views.current.set(viewId,viewRef.current)
-    if(viewKey)try{sessionStorage.setItem(key,JSON.stringify(viewRef.current))}catch{}
+    const last={...viewRef.current,size:previousSize}
+    views.current.set(viewId,last)
+    if(viewKey)try{sessionStorage.setItem(key,JSON.stringify(last))}catch{}
    }
   }
  },[viewId,updateView])
