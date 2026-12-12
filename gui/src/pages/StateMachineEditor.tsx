@@ -581,6 +581,10 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
   const removed=directions.flatMap(direction=>Object.keys(state.bindings?.[phase]?.[direction]||{}).filter(port=>!Object.hasOwn(ports[direction],port)).map(port=>({direction,port})))
   if(!Object.keys(ports.inputs).length&&!Object.keys(ports.outputs).length&&!removed.length)return null
   const saved=current?.document.states.find(item=>item.id===selected),recorded=runtime?.definition?.document?.states?.find((item:MachineState)=>item.id===selected)
+  // Shared workflow variables may have been overwritten by a later state
+  const invocation=runtime&&statusConnected&&!historyEvent&&recorded?.[phase]===state[phase]?
+   [...(runtime.behaviors||[])].reverse().find((item:Json)=>item.state_id===selected&&item.phase===phase&&item.reference===state[phase]):undefined
+  const operation=invocation?.operation_id?runtime?.operations?.find((item:Json)=>item.operation_id===invocation.operation_id):undefined
   const summary=directions.flatMap(direction=>Object.keys(ports[direction]).sort((a,b)=>Number(!!state.bindings?.[phase]?.[direction]?.[b])-Number(!!state.bindings?.[phase]?.[direction]?.[a])).map(port=>{
    const output=direction==='outputs'
    const effective=(item:MachineState|undefined,variables?:Record<string,Scalar>)=>item?.bindings?.[phase]?.[direction]?.[port]||(variables&&Object.hasOwn(variables,port)?port:'')
@@ -589,7 +593,13 @@ export default function StateMachineEditor({client,onNavigate,onOpenRos,onOpenTa
    const pending=dirty&&(saved?.[phase]!==state[phase]||effective(saved,current?.document.variables)!==variable||JSON.stringify(current?.document.variables[variable])!==JSON.stringify(initial))
    const producerNames=sources.filter(source=>source.variable===variable).sort((a,b)=>Number(b.previous)-Number(a.previous)).map(source=>document.states.find(owner=>owner.id===source.state)?.label||source.state)
    const issue=variable&&!Object.hasOwn(document.variables,variable)?'已绑定来源不存在':contract?(output?contractReason(ports[direction][port],contract):contractReason(contract,ports[direction][port])):''
-   const observed=runtime&&variable&&statusConnected&&!historyEvent&&recorded?.[phase]===state[phase]&&effective(recorded,runtime?.definition?.document?.variables)===variable&&Object.hasOwn(runtime?.variables||{},variable)&&runtime.variables[variable]!==null?{value:runtime.variables[variable],live:currentRunning}:undefined
+   const direct=state[phase]?.startsWith('ros:')
+   const fields=direct?(output?operation?.result?.output:operation?.input):runtime?.variables
+   const key=direct?port:variable
+   const label=!direct?(currentRunning?'当前流程变量值':'上轮最终变量值'):
+    output?(currentRunning?'本轮最近输出':'上轮最近输出'):(currentRunning?'本轮最近输入':'上轮最近输入')
+   const observed=invocation&&variable&&effective(recorded,runtime?.definition?.document?.variables)===variable&&
+    fields&&Object.hasOwn(fields,key)&&fields[key]!==undefined?{label,value:fields[key]}:undefined
    const task=!output&&!variable&&!state[phase]?.startsWith('ros:')?definitions.find(item=>item.id===state[phase]):undefined
    const defaultValue=task?(Object.hasOwn(task.parameters||{},port)?task.parameters[port]:ports.inputs[port]?.default):undefined
    return <BindingSummary key={direction+':'+port} port={port} variable={variable} output={output} initial={initial} sources={[...new Set(producerNames)]} draft={pending} observed={observed} issue={issue} defaultValue={defaultValue}/>
