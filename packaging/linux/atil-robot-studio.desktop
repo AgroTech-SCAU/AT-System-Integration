@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ATIL Robot Studio
+Comment=Configure robot subsystems and run inspection workflows
+Comment[zh_CN]=接入机器人子系统、编排任务并运行巡检工作流
+Exec=atil-robot-studio
+Icon=atil-robot-studio
+Terminal=false
+Categories=Science;Engineering;
+StartupWMClass=atil-robot-studio

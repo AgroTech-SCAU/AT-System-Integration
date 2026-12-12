@@ -23,6 +23,7 @@ try {
 }
 if (url && dataDirectory) {
   app.setName('ATIL Robot Studio')
+  if (process.platform === 'linux') app.setDesktopName('atil-robot-studio.desktop')
   fs.mkdirSync(dataDirectory, { recursive: true })
   app.setPath('userData', dataDirectory)
   app.setPath('sessionData', dataDirectory)

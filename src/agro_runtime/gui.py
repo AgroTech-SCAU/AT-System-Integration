@@ -226,7 +226,7 @@ def _stop_desktop(process):
         pass
 
 
-def open_gui(args):
+def open_gui(args, *, agent_command=None):
     endpoint = _endpoint(args.endpoint)
     state = args.state_dir.resolve()
     config = active_config(args.config, state)
@@ -311,10 +311,9 @@ def open_gui(args):
                 _retire_legacy(
                     client, endpoint, config, state, Path(expected["source_root"])
                 )
+                # 发行包使用同一隔离入口，避免把私有 Python 依赖注入子系统环境
                 command = [
-                    sys.executable,
-                    "-m",
-                    "agro_runtime.cli",
+                    *(agent_command or [sys.executable, "-m", "agro_runtime.cli"]),
                     "agent",
                     "serve",
                     "--config",
