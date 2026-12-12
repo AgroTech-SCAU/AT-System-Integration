@@ -97,11 +97,12 @@ function Browser({client,base,groups}:{client:ApiClient;base:string;groups:Group
   else if(row.bottom>bounds.bottom)panel.scrollTop+=row.bottom-bounds.bottom+4
   if(panel.contains(document.activeElement))active.focus({preventScroll:true})
  },[current?.item.id,missingOnly])
- return <div onKeyDown={e=>{
+ return <div className="artifact-content" tabIndex={-1} onKeyDown={e=>{
   if(e.altKey||e.ctrlKey||e.shiftKey||e.metaKey||e.nativeEvent.isComposing)return
   if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'||(e.target as HTMLElement).closest('dialog,input,select,textarea'))return
   e.preventDefault()
   e.stopPropagation()
+  if((e.target as HTMLElement).closest('.artifact-preview'))e.currentTarget.focus({preventScroll:true})
   select(index+(e.key==='ArrowRight'?1:-1))
  }}>
   {!!entries.length&&<div className="artifact-nav">
@@ -144,12 +145,14 @@ function Gallery({client,base}:{client:ApiClient;base:string}){
  const {t}=useLocale()
  const {data,failure,retry}=useAttachment<Manifest>(client,base)
  return <section className="run-artifacts" aria-label={t('运行附件')}>
-  <header>
-   <h3>{t('运行附件')} <span>· {t('整轮结果')}</span></h3>
-   {data&&<><Values fields={data.summary}/><button onClick={retry}><Icon name="refresh"/>{t('重新读取')}</button></>}
-  </header>
-  {failure||(!data?<p role="status">{t('正在读取附件清单')}</p>:!data.groups.length?
-   <p>{t('本次运行暂无附件')}</p>:<Browser client={client} base={base} groups={data.groups}/>)}
+  <div className="artifact-layout">
+   <header>
+    <h3>{t('运行附件')} <span>· {t('整轮结果')}</span></h3>
+    {data&&<><Values fields={data.summary}/><button onClick={retry}><Icon name="refresh"/>{t('重新读取')}</button></>}
+   </header>
+   {failure||(!data?<p role="status">{t('正在读取附件清单')}</p>:!data.groups.length?
+    <p>{t('本次运行暂无附件')}</p>:<Browser client={client} base={base} groups={data.groups}/>)}
+  </div>
  </section>
 }
 
