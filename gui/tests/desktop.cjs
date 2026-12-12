@@ -87,6 +87,15 @@ function fixture(path,body){
  }[path]
 }
 const failures=[]
+const held=new Map()
+function holdRequest(path){
+ const arrival=Promise.withResolvers(),response=Promise.withResolvers()
+ held.set(path,{arrival,response})
+ return {
+  wait:async()=>assert(await Promise.race([arrival.promise,delay(5000,false)]),'No request to '+path),
+  reply:response.resolve,
+ }
+}
 async function serve(request){
  const {pathname:path,origin}=new URL(request.url)
  assert.equal(origin,'http://127.0.0.1')
@@ -101,6 +110,12 @@ async function serve(request){
  const body=request.method==='GET'?null:await request.json()
  calls.push({path,body})
  if(request.headers.get('Authorization')!=='Bearer offline')failures.push('Missing credentials on '+path)
+ const pending=held.get(path)
+ if(pending){
+  held.delete(path)
+  pending.arrival.resolve(true)
+  return Response.json(await pending.response.promise)
+ }
  const result=fixture(path,body)
  if(!result){failures.push('Unexpected request '+path);return Response.json({}, {status:404})}
  return Response.json(result)
@@ -292,7 +307,14 @@ async function test(){
   await until('document.querySelector(".runtime-flow-graph .wb-node-title")?.getBoundingClientRect().width>0')
   await checkMaple('.runtime-flow-graph .wb-node-title')
   await shot('running')
+  const cancel=holdRequest('/state-machines/stop')
+  await click('.run-console-header button[title="取消活动任务并保留子系统"]')
+  await cancel.wait()
+  await click('.sidebar nav button:first-child')
+  await until('document.querySelector(".runtime-notice")?.innerText.includes("正在提交停止请求")')
+  assert.equal(await js('location.pathname'),'/ui/runtime')
   current=running('STOPPING','CANCELING')
+  cancel.reply({accepted:true})
   await until('document.querySelector(".runtime-summary-heading h2")?.innerText.includes("正在停止")')
   assert(!await js('!!document.querySelector(".runtime-review-note,.ros-stop-message")'))
   current={...running('FAILED','UNKNOWN'),definition:{...machine,layout:{positions:{}}}}
@@ -351,6 +373,30 @@ async function test(){
   await until('document.body.innerText.includes("尚无状态流程")')
   assert(!await js('!!document.querySelector(".deployment-plan,.run-launch")'))
   await shot('empty')
+  // Stop must not overtake a pending preparation or disappear with the runtime page
+  machines=[machine]
+  win.setContentSize(1300,900)
+  const prepare=holdRequest('/deployment/prepare'),stop=holdRequest('/deployment/stop')
+  const monitor=holdRequest('/management/jobs/job_stop')
+  await click('.run-launch input[type=checkbox]')
+  await click('.run-launch .primary')
+  await prepare.wait()
+  await js('Array.from(document.querySelectorAll(".run-console-header button")).find(b=>b.innerText==="停止工作流与子系统").click()')
+  press('Left',['alt'])
+  await until('document.querySelector(".runtime-notice")?.innerText.includes("正在提交停止请求")')
+  await until('location.pathname==="/ui/runtime"')
+  assert(!calls.some(call=>call.path==='/deployment/stop'))
+  prepare.reply({management_job_id:'job_prepare'})
+  await stop.wait()
+  await click('.sidebar nav button:first-child')
+  assert.equal(await js('location.pathname'),'/ui/runtime')
+  stop.reply({management_job_id:'job_stop',accepted:true})
+  await monitor.wait()
+  await click('.sidebar nav button:first-child')
+  await until('location.pathname==="/ui/overview"')
+  monitor.reply({phase:'completed'})
+  assert.equal(calls.filter(call=>call.path==='/deployment/stop').length,1)
+  assert(!calls.some(call=>call.path.endsWith('/start')))
   assert.deepEqual(failures,[])
  }catch(error){
   console.error(failures)

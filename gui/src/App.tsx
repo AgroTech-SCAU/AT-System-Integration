@@ -85,9 +85,14 @@ export default function App() {
 
   useEffect(()=>{if(error)reportError(error==='unauthorized'?new ApiError('unauthorized'):error==='failed'?new ApiError('offline'):new Error(t('无法读取所选凭据文件')),'连接失败')},[error])
 
-  async function reloadRobots(target: ApiClient) {
+  async function reloadRobots(target: ApiClient, polling=false) {
     try { const directory = await target.request<RobotDirectory>('/robot-systems'); if(active.current===target) setRobotDirectory(directory) }
-    catch { if(active.current===target) setRobotDirectory(null) }
+    catch (cause) {
+      if(active.current!==target)return
+      // A transient picker refresh must not unmount a runtime handling a stop request
+      if(polling&&cause instanceof ApiError&&cause.kind!=='unauthorized')reportError(cause)
+      else setRobotDirectory(null)
+    }
   }
 
   async function observe(target: ApiClient) {
@@ -221,8 +226,8 @@ export default function App() {
   }
   useEffect(()=>{
     if(!projectPicker||!client)return
-    void reloadRobots(client)
-    const timer=setInterval(()=>{if(!projectBusy.current)void reloadRobots(client)},2000)
+    void reloadRobots(client,true)
+    const timer=setInterval(()=>{if(!projectBusy.current)void reloadRobots(client,true)},2000)
     return()=>clearInterval(timer)
   },[projectPicker,client])
   useEffect(()=>{

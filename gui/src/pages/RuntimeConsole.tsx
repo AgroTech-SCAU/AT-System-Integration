@@ -185,6 +185,20 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
   }
   return true
  }
+ // Keep the selected robot and page alive until the server accepts the command
+ // Monitoring the accepted job can safely stop when the user leaves
+ async function submitControl<T,>(send:()=>Promise<T>){
+  const notice=t('正在提交停止请求，请稍后再切换页面')
+  const retain=(event:Event)=>{event.preventDefault();setMessage(notice)}
+  window.addEventListener('agro:navigate',retain)
+  window.addEventListener('beforeunload',retain)
+  try{return await send()}
+  finally{
+   window.removeEventListener('agro:navigate',retain)
+   window.removeEventListener('beforeunload',retain)
+   setMessage(text=>text===notice?'':text)
+  }
+ }
  async function cancel(){
   const {signal}=lifecycle.current
   if(activity.flow&&active(activity.flow.status)){
@@ -204,10 +218,12 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
   stopLock.current=true;setStopStartedAt(new Date().toISOString());setStopBusy(true);setError('');setMessage('');setConfirmed(false)
   try{
    // Do not let Stop overtake a start request whose acceptance is still pending.
-   launch.current?.abort()
-   await submission.current?.catch(()=>{})
-   signal.throwIfAborted()
-   const accepted=await client.request<Json>('/deployment/stop','POST',{},signal)
+   const accepted=await submitControl(async()=>{
+    launch.current?.abort()
+    await submission.current?.catch(()=>{})
+    signal.throwIfAborted()
+    return client.request<Json>('/deployment/stop','POST',{},signal)
+   })
    setStopJobId(accepted.management_job_id)
    await waitJob(client,accepted.management_job_id,()=>{},signal,300000)
   }catch(cause){if(!signal.aborted)reportError(cause)}
@@ -394,7 +410,7 @@ export default function RuntimeConsole({client,observation,language,onNavigate,i
    </div>
    <div className="buttons">
     {activity.blocked&&!showingTarget&&<button onClick={showActivity}>{t('查看活动执行')}</button>}
-    {activity.canCancel&&<button data-motion="none" disabled={busy||busyStage} title={t('取消活动任务并保留子系统')} onClick={()=>void action(cancel)}><Icon name="stop"/>{t('取消运行')}</button>}
+    {activity.canCancel&&<button data-motion="none" disabled={busy||busyStage} title={t('取消活动任务并保留子系统')} onClick={()=>void action(()=>submitControl(cancel))}><Icon name="stop"/>{t('取消运行')}</button>}
     <button data-motion="none" disabled={stopping||!canStop} onClick={()=>void stopAll()}>{t(stopping?'正在停止':'停止工作流与子系统')}</button>
     {!!panes.length&&<button ref={dockToggle} aria-pressed={dockOpen} title={t('运行对照')} onClick={()=>setDockOpen(!dockOpen)}><Icon name="panel-right"/>{t('运行对照')}</button>}
     {!compact&&<button onClick={()=>onNavigate('editor')}>{t('返回编排')}</button>}

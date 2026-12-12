@@ -1252,6 +1252,7 @@ export const english: Record<string, string> = {
   "准备运行": "Preparing",
   "运行中": "Running",
   "正在停止": "Stopping",
+  "正在提交停止请求，请稍后再切换页面": "Sending stop request, please wait before switching pages",
   "执行成功": "Succeeded",
   "执行失败": "Failed",
   "已取消": "Canceled",
