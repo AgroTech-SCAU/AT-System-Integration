@@ -1,0 +1,46 @@
+Additional notices for sources embedded in BehaviorTree.CPP 4.7.0
+
+MIT License (see LICENSE)
+
+BehaviorTree.CPP
+Copyright (C) 2015-2018 Michele Colledanchise
+Copyright (C) 2018-2022 Davide Faconti, Eurecat
+Copyright (C) 2018-2024 Davide Faconti
+Copyright (C) 2020 Francisco Martin, Intelligent Robotics Lab (URJC) <fmrico@gmail.com>
+Copyright (C) 2022 Gaël Écorchard, Czech Institute of Informatics, Robotics, and Cybernetics (ciirc) <gael.ecorchard@cvut.cz>
+
+contrib/json.hpp
+SPDX-FileCopyrightText: 2008-2009 Björn Hoehrmann <bjoern@hoehrmann.de>
+SPDX-FileCopyrightText: 2009 Florian Loitsch <https://florian.loitsch.com/>
+SPDX-FileCopyrightText: 2013-2023 Niels Lohmann <https://nlohmann.me>
+SPDX-FileCopyrightText: 2016-2021 Evan Nemerson <evan@nemerson.com>
+SPDX-FileCopyrightText: 2018 The Abseil Authors
+
+contrib/magic_enum.hpp
+Copyright (c) 2019 - 2024 Daniil Goncharov <neargye@gmail.com>.
+
+Boost Software License 1.0 (see 3rdparty/lexy/LICENSE)
+
+contrib/any.hpp
+Copyright (c) 2016 Denilson das Mercês Amorim
+
+contrib/expected.hpp
+Copyright (C) 2016-2020 Martin Moene.
+
+utils/shared_library.h
+Copyright (c) 2004-2006, Applied Informatics Software Engineering GmbH.
+and Contributors.
+
+3rdparty/lexy
+Copyright (C) 2020-2024 Jonathan Müller and lexy contributors
+
+3rdparty/wildcards
+Copyright Tomas Zeman 2018.
+
+3rdparty/tinyxml2 (see 3rdparty/tinyxml2/LICENSE.txt)
+Original code by Lee Thomason (www.grinninglizard.com)
+
+Apache License 2.0 (see Apache-2.0)
+
+3rdparty/flatbuffers/base.h
+Copyright The FlatBuffers Authors

@@ -10,3 +10,5 @@ docs/other/
 node_modules/
 gui/dist/
 .install/
+
+/dist/

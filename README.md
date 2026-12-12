@@ -8,9 +8,29 @@
 
 ## 版本与授权
 
-当前版本为 `v0.1.0`，项目采用 [GNU General Public License Version 3](LICENSE)，原文日期为 29 June 2007；GUI 引用来源与第三方授权保留在 [THIRD_PARTY_NOTICES.md](gui/THIRD_PARTY_NOTICES.md)
+当前版本为 `v0.2.0`，项目采用 [GNU General Public License Version 3](LICENSE)，原文日期为 29 June 2007；GUI 引用来源与第三方授权保留在 [THIRD_PARTY_NOTICES.md](gui/THIRD_PARTY_NOTICES.md)
 
 ## 安装与启动
+
+Ubuntu 22.04 x86_64 桌面用户可从 [Releases](https://github.com/AgroTech-SCAU/AT-System-Integration/releases) 选择带安装包的版本，日常使用推荐 deb，临时试用可直接运行 AppImage，两种方式均无需安装 Node.js 或编译行为树引擎
+
+安装 deb 后从应用菜单打开 **ATIL Robot Studio**，也可在终端启动
+
+```bash
+sudo apt install ./atil-robot-studio_0.2.0_amd64.deb
+atil-robot-studio
+```
+
+使用 AppImage 时执行
+
+```bash
+chmod +x ATIL-Robot-Studio-0.2.0-x86_64.AppImage
+./ATIL-Robot-Studio-0.2.0-x86_64.AppImage
+```
+
+两个包共用用户数据，机器人项目所需的 ROS 2 环境由对应工作区提供，详见 [Linux 发行版安装、升级与构建](docs/linux-release.md)
+
+### 从源码安装
 
 当前验证环境为 Ubuntu 22.04 图形桌面；安装需要 Python 3.10 或以上、Node.js 22.x（至少 22.12）或 24 及以上版本、npm、CMake 3.16.3 或以上和 C++17 编译环境
 
@@ -76,7 +96,7 @@ AGRO_INSTALL_DIR=/absolute/path/to/atil-install ./launch.sh
 ## 完成第一次集成
 
 1. **创建或打开工程** — 点击顶部机器人选择器，新建机器人并选一个空目录；已有工程选择包含 `robot.json` 的目录
-2. **接入子系统** — 在「机器人 → 子系统 ROS2 工作区」添加源码工作区、安装目录或接口文件，查看接口定义、运行环境和启动来源摘要，再展开需要补充的配置
+2. **接入子系统** — 在「机器人接入 → 子系统 ROS2 工作区」添加源码工作区、安装目录或接口文件，查看接口定义、运行环境和启动来源摘要，再展开需要补充的配置
 3. **创建任务并编排** — 从已解析的通信接口创建任务，或在任务库手动新建；填写参数与输入输出，保存后在状态编排中设置初始状态、绑定行为并连接转换
 4. **检查并运行** — 保存流程并点击「校验」，在诊断区域处理问题；进入运行台选择工作流，按运行准备中的缺项完成配置，再确认设备环境并开始运行
 
