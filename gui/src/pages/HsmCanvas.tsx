@@ -1,6 +1,6 @@
 import {AnimatePresence, motion} from 'motion/react'
 import {AnchoredPopover} from '../components/AnchoredPopover'
-import {useStudioCamera, useAnimatedGeometry} from '../motion'
+import {useStudioCamera, useAnimatedGeometry, isComposingKey} from '../motion'
 import {useLocale} from '../locale'
 import {useCallback,useEffect,useId,useMemo,useRef,useState,type PointerEvent,type MouseEvent} from 'react'
 
@@ -16,6 +16,7 @@ export type HsmLayout={positions:Record<string,[number,number]>;runtime_view?:Re
 type RuntimeBehavior={state_id:string;phase:string;reference:string;status:string;finished_at?:string|null}
 export type HsmCanvasRuntime={status?:string;active?:string|null;behaviors?:RuntimeBehavior[]}
 type View={x:number;y:number;scale:number}
+export type ConnectionIntent={source:string;target:string;anchor:HTMLElement;point?:{parent:string;x:number;y:number};event?:string}
 type Side='input'|'output'
 type Connection={id:string;side:Side;x:number;y:number;target?:string}
 type Drag={kind:'node';id:string;px:number;py:number;moved:boolean;localX:number;localY:number}|{kind:'pan';x:number;y:number;px:number;py:number}|{kind:'connect';id:string;side:Side;px:number;py:number;moved:boolean}
@@ -35,14 +36,14 @@ export function hsmConnectionPath(a:{x:number;y:number;width:number},b:{x:number
  return {path:`M${x1} ${y1} H${x1+20} Q${x1+32} ${y1} ${x1+32} ${y1-12} V${top+12} Q${x1+32} ${top} ${x1+20} ${top} H${x2-20} Q${x2-32} ${top} ${x2-32} ${top+12} V${y2-12} Q${x2-32} ${y2} ${x2-20} ${y2} H${x2}`,x:(x1+x2)/2,y:top-3}
 }
 
-export default function HsmCanvas({states,transitions,layout,selected,viewKey,onSelect,onMove,onReset,scope,reveal,selectedTransition,onSelectTransition,onConnect,onCreate,onRename,onEnter,onOpenPhase,onReparent,onCreateIn,onDelete,onDeleteTransition,onMakeInitial,readOnly=false,viewingHistory=false,transitionPreview,activePath=[],runtime,taskLabels={}}:{
+export default function HsmCanvas({states,transitions,layout,selected,viewKey,onSelect,onMove,onReset,scope,reveal,selectedTransition,onSelectTransition,onConnect,pending=false,onCreate,onRename,onEnter,onOpenPhase,onReparent,onCreateIn,onDelete,onDeleteTransition,onMakeInitial,readOnly=false,viewingHistory=false,transitionPreview,activePath=[],runtime,taskLabels={}}:{
  states:State[];transitions:Edge[];layout:HsmLayout;selected:string;scope?:string;selectedTransition?:number|null;activePath?:string[];taskLabels?:Record<string,string>
  onSelect:(id:string)=>void;onMove:(id:string,x:number,y:number)=>void;onReset:(all?:boolean,collapsed?:Set<string>)=>void
  readOnly?:boolean;viewingHistory?:boolean;runtime?:HsmCanvasRuntime|null;transitionPreview?:{exited:string[];retained:string[];entered:string[]}|null
  reveal?:{id:string;nonce:number};viewKey?:string
  onReparent?:(id:string,parent:string)=>void
  onCreateIn?:(parent:string,x?:number,y?:number)=>void;onDelete?:(id:string)=>void;onDeleteTransition?:(index:number)=>void;onMakeInitial?:(id:string)=>void
- onSelectTransition?:(index:number)=>void;onConnect?:(source:string,target:string)=>void;onCreate?:(x:number,y:number)=>void;onRename?:(id:string,label:string)=>void;onEnter?:(id:string)=>void;onOpenPhase?:(id:string,phase:'entry'|'do'|'exit')=>void
+ onSelectTransition?:(index:number)=>void;onConnect?:(intent:ConnectionIntent)=>boolean;pending?:boolean;onCreate?:(x:number,y:number)=>void;onRename?:(id:string,label:string)=>void;onEnter?:(id:string)=>void;onOpenPhase?:(id:string,phase:'entry'|'do'|'exit')=>void
 }){
  const {t}=useLocale()
 
@@ -52,6 +53,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
  const [view,setView]=useState<View>({x:0,y:0,scale:1}),viewRef=useRef(view)
  const [size,setSize]=useState({width:700,height:400}),[preview,setPreview]=useState<{id:string;x:number;y:number}|null>(null)
  const [connection,setConnection]=useState<Connection|null>(null),[dragging,setDragging]=useState(false)
+ useEffect(()=>{if(!pending)setConnection(null)},[pending])
  const [renaming,setRenaming]=useState<string|null>(null),[name,setName]=useState(''),[externalOpen,setExternalOpen]=useState(false),[layoutMenu,setLayoutMenu]=useState(false)
  const layoutAnchor=useRef<HTMLButtonElement>(null)
  const scopeId=scope||states.find(s=>!s.parent)?.id||''
@@ -60,7 +62,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
  const liveRuntime=!viewingHistory&&active(runtime?.status),currentState=liveRuntime?runtime?.active:null
  const runningBehaviors=liveRuntime?(runtime?.behaviors||[]).filter(item=>['ACCEPTED','RUNNING','CANCELING'].includes(item.status)&&!item.finished_at):[]
  const executingStates=[...new Set([currentState,...runningBehaviors.map(item=>item.state_id)].filter((id):id is string=>!!id))].sort().join('\0')
- const menuAnchor=useRef<HTMLSpanElement>(null)
+ const menuAnchor=useRef<HTMLSpanElement>(null),dropAnchor=useRef<HTMLSpanElement>(null)
  const [menu,setMenu]=useState<{x:number;y:number;point:{x:number;y:number};state?:string;edge?:number;parent?:string}|null>(null)
  const nested=useMemo(()=>nestedHsmLayout(states,scopeId,layout.positions,collapsed,preview,transitions),[states,scopeId,layout.positions,collapsed,preview,transitions])
  const geometry=useAnimatedGeometry(nested.boxes,!!preview,scopeId)
@@ -137,12 +139,17 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
    if(prior&&[prior.x,prior.y,prior.scale].every(Number.isFinite)&&prior.scale>=.15&&prior.scale<=2.5)saved=prior
   }catch{}
   if(saved)updateView(saved,true)
-  let initialized=false
+  let initialized=false,previousSize:{width:number;height:number}|undefined
   const observer=new ResizeObserver(([entry])=>{
    const {width,height}=entry.contentRect
    if(!width||!height)return
    setSize({width,height})
    if(!initialized&&!saved)fitRef.current()
+   if(viewKey&&previousSize&&!drag.current){
+    const camera=viewRef.current
+    updateView({...camera,x:camera.x+(width-previousSize.width)/2,y:camera.y+(height-previousSize.height)/2})
+   }
+   previousSize={width,height}
    initialized=true
   })
   observer.observe(element)
@@ -164,7 +171,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
  useEffect(()=>{
   const element=surface.current;if(!element)return
   const wheel=(event:WheelEvent)=>{
-   if((event.target as Element).closest('input,[role=menu],.wb-external-menu'))return
+   if(pending||(event.target as Element).closest('input,[role=menu],.wb-external-menu'))return
    if(!visible.length)return
    event.preventDefault()
    const unit=event.deltaMode===1?16:event.deltaMode===2?element.clientHeight:1
@@ -172,27 +179,35 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
   }
   element.addEventListener('wheel',wheel,{passive:false})
   return()=>element.removeEventListener('wheel',wheel)
- },[updateView,visible.length])
+ },[updateView,visible.length,pending])
  useEffect(()=>()=>{if(frame.current!==null)cancelAnimationFrame(frame.current)},[])
  const beginRename=(state:State)=>{if(!onRename)return;renameCanceled.current=false;setName(state.label);setRenaming(state.id)}
  const finishRename=()=>{if(renaming&&!renameCanceled.current&&name.trim())onRename?.(renaming,name.trim());setRenaming(null)}
  const capture=(event:PointerEvent)=>{updateView(camera.current(),true);svg.current?.setPointerCapture(event.pointerId);surface.current?.focus({preventScroll:true})}
  const hitNode=(x:number,y:number)=>[...visible].reverse().find(state=>{const box=boxRef.current[state.id];return x>=box.x-14&&x<=box.x+box.width+14&&y>=box.y-8&&y<=box.y+112})
- const completeConnection=(link:Connection,target:string)=>{if(link.side==='output')onConnect?.(link.id,target);else onConnect?.(target,link.id);setConnection(null)}
+ const completeConnection=(link:Connection,target:string,point?:ConnectionIntent['point'])=>{
+  const anchor=dropAnchor.current,box=boxRef.current[target]
+  if(!anchor||readOnly||!onConnect||!target&&!point){setConnection(null);return}
+  const {x,y,scale}=viewRef.current
+  anchor.style.left=(x+(box?box.x+(link.side==='input'?box.width:0):link.x)*scale)+'px'
+  anchor.style.top=(y+(box?box.y+56:link.y)*scale)+'px'
+  const waiting=onConnect({anchor,point,source:link.side==='output'?link.id:target,target:link.side==='input'?link.id:target})
+  setConnection(waiting?{...link,target}:null)
+ }
  const nodeDown=(event:PointerEvent<SVGGElement>,state:State)=>{
   if(event.button!==0&&event.button!==1)return
   event.stopPropagation();setMenu(null);capture(event)
-  if(connection&&event.button===0&&!space.current){completeConnection(connection,state.id);return}
+  if(connection&&!pending&&event.button===0&&!space.current){completeConnection(connection,state.id);return}
   if(space.current||event.button===1){const v=viewRef.current;drag.current={kind:'pan',x:v.x,y:v.y,px:event.clientX,py:event.clientY};setDragging(true);return}
   onSelect(state.id);if(readOnly)return;const p=localPoint(event.clientX,event.clientY),box=boxRef.current[state.id],parent=boxRef.current[box.parent||''];if(p.y>box.y+43)return
   drag.current={kind:'node',id:state.id,px:p.x,py:p.y,moved:false,localX:box.x-(parent?parent.x+24:0),localY:box.y-(parent?parent.y+132:0)}
  }
  const portDown=(event:PointerEvent<SVGCircleElement>,id:string,side:Side)=>{
-  event.stopPropagation();event.preventDefault();if(!onConnect||event.button!==0)return
+  event.stopPropagation();event.preventDefault();if(readOnly||!onConnect||event.button!==0)return
   setMenu(null);capture(event)
-  if(connection&&connection.side!==side){completeConnection(connection,id);drag.current=null;return}
+  if(connection&&!pending&&connection.side!==side){completeConnection(connection,id);drag.current=null;return}
   const p=localPoint(event.clientX,event.clientY)
-  drag.current={kind:'connect',id,side,px:p.x,py:p.y,moved:false};setConnection({id,side,...p});onSelect(id)
+  drag.current={kind:'connect',id,side,px:p.x,py:p.y,moved:false};setConnection({id,side,...p})
  }
  const blankDown=(event:PointerEvent<SVGSVGElement>)=>{
   if(event.button!==0&&event.button!==1||!visible.length)return
@@ -200,6 +215,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
  }
  const move=(event:PointerEvent<SVGSVGElement>)=>{
   const current=drag.current
+  if(pending)return
   if(current?.kind==='pan'){updateView({...viewRef.current,x:current.x+event.clientX-current.px,y:current.y+event.clientY-current.py},true);return}
   const p=localPoint(event.clientX,event.clientY)
   if(current?.kind==='connect'||!current&&connection){const link=current?.kind==='connect'?current:connection!;if(current?.kind==='connect'&&Math.hypot(p.x-current.px,p.y-current.py)>3)current.moved=true;const target=hitNode(p.x,p.y)?.id;setConnection({id:link.id,side:link.side,...p,target});return}
@@ -219,13 +235,29 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
   if(current&&!cancel){
    const p=localPoint(event.clientX,event.clientY)
    if(current.kind==='node'&&current.moved){if(dropTarget&&onReparent)onReparent(current.id,dropTarget);else onMove(current.id,clamp(Math.round(current.localX+p.x-current.px),0,12000),clamp(Math.round(current.localY+p.y-current.py),0,12000))}
-   if(current.kind==='connect'&&current.moved){const target=hitNode(p.x,p.y);if(target)completeConnection({...current,...p},target.id);else setConnection(null)}
+   if(current.kind==='connect'&&current.moved){
+    const bounds=surface.current!.getBoundingClientRect(),hit=document.elementFromPoint(event.clientX,event.clientY)
+    const inside=event.clientX>=bounds.left&&event.clientX<bounds.right&&event.clientY>=bounds.top&&event.clientY<bounds.bottom
+    const target=hitNode(p.x,p.y),link={...current,...p}
+    if(!inside||!hit||!svg.current?.contains(hit)||readOnly)setConnection(null)
+    else if(target)completeConnection(link,target.id)
+    else if(hit.closest('.wb-edge,.wb-node,.wb-initial'))setConnection(null)
+    else completeConnection(link,'',creationPoint(p,containingState(p)?.id))
+   }
   }
   if(svg.current?.hasPointerCapture(event.pointerId))svg.current.releasePointerCapture(event.pointerId)
   drag.current=null;setPreview(null);if(cancel)setConnection(null);setDragging(false);setDropTarget('')
  }
  const containingState=(point:{x:number;y:number})=>[...visible].reverse().find(state=>{const box=boxes[state.id];return box.expanded&&point.x>box.x+12&&point.x<box.x+box.width-12&&point.y>box.y+156&&point.y<box.y+box.height-12})
- const createAt=(point:{x:number;y:number},parentId?:string)=>{const parent=parentId?boxes[parentId]:undefined;if(parent&&onCreateIn)onCreateIn(parentId!,clamp(point.x-parent.x-24-W/2,0,12000),clamp(point.y-parent.y-132-H/2,40,12000));else onCreate?.(clamp(point.x-W/2,0,12000),clamp(point.y-H/2,64,12000))}
+ const creationPoint=(point:{x:number;y:number},parentId?:string)=>{
+  const parent=parentId?boxes[parentId]:undefined
+  return {parent:parentId||scopeId,x:clamp(point.x-(parent?parent.x+24:0)-W/2,0,12000),y:clamp(point.y-(parent?parent.y+132:0)-H/2,parent?40:64,12000)}
+ }
+ const createAt=(point:{x:number;y:number},parentId?:string)=>{
+  const {parent,x,y}=creationPoint(point,parentId)
+  if(parentId&&onCreateIn)onCreateIn(parent,x,y)
+  else onCreate?.(x,y)
+ }
  const showMenu=(event:MouseEvent,state?:string,edge?:number)=>{event.preventDefault();event.stopPropagation();updateView(camera.current(),true);setConnection(null);const bounds=surface.current!.getBoundingClientRect();setMenu({x:event.clientX-bounds.left,y:event.clientY-bounds.top,point:localPoint(event.clientX,event.clientY),state,edge,parent:!state&&edge===undefined?containingState(localPoint(event.clientX,event.clientY))?.id:undefined});if(state)onSelect(state);if(edge!==undefined)onSelectTransition?.(edge)}
  const toggleChildren=(id:string)=>setCollapsed(old=>{const next=new Set(old);next.has(id)?next.delete(id):next.add(id);return next})
 
@@ -236,13 +268,13 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
  const menuAction=(action:()=>void)=>{setMenu(null);action()}
  return <div className="hsm-canvas-shell wb-canvas">
   <div ref={surface} className={'wb-canvas-surface'+(dragging?' is-panning':'')+(connection?' is-connecting':'')} tabIndex={0} aria-label={t("状态编排画布")} onKeyDown={event=>{
-   if(event.target instanceof HTMLInputElement)return
+   if(event.target instanceof HTMLInputElement||isComposingKey(event))return
    if(event.code==='Space'){space.current=true;event.preventDefault()}
    if(event.key==='0'){event.preventDefault();fit()}
    if(event.key==='+'||event.key==='='){event.preventDefault();zoomAt(1.15)}
    if(event.key==='-'){event.preventDefault();zoomAt(1/1.15)}
    if(event.key==='F2'){event.preventDefault();const state=states.find(s=>s.id===selected);if(state)beginRename(state)}
-   if(event.key==='Escape'){drag.current=null;setConnection(null);setPreview(null);setDragging(false);setExternalOpen(false);setLayoutMenu(false);setMenu(null)}
+   if(event.key==='Escape'){if(connection){event.preventDefault();event.stopPropagation()}drag.current=null;setConnection(null);setPreview(null);setDragging(false);setExternalOpen(false);setLayoutMenu(false);setMenu(null)}
   }} onKeyUp={event=>{if(event.code==='Space')space.current=false}} onBlur={()=>{space.current=false}}>
    <svg ref={svg} className="wb-graph" width={size.width} height={size.height} role="group" aria-label={t("{0}的子状态", {0: owner?.label||t("状态机")})} onPointerDown={blankDown} onPointerMove={move} onPointerUp={event=>finish(event)} onPointerCancel={event=>finish(event,true)} onContextMenu={event=>showMenu(event)} onDoubleClick={event=>{event.preventDefault()}}>
     <defs><marker id={marker+'-arrow'} markerUnits="userSpaceOnUse" markerWidth={10/view.scale} markerHeight={10/view.scale} viewBox="0 0 10 10" refX="9" refY="5" orient="auto"><path d="M1 1 L9 5 L1 9 Z"/></marker></defs>
@@ -268,7 +300,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
        {isCurrent&&<g className="wb-node-current-badge" aria-hidden="true" transform="translate(12 -10)"><rect width="70" height="19" rx="4"/><text x="35" y="13" textAnchor="middle">{t('当前状态')}</text></g>}
        <rect className="wb-node-separator" x="12" y="43" width={width-24} height=".6"/>
        <g className="wb-node-glyph" transform="translate(13 13)">{children.length?<><rect width="13" height="13" rx="3"/><path d="M3 5 H10 M3 8 H7"/></>:<rect width="13" height="13" rx="4"/>}</g>
-       {renaming===state.id?<foreignObject x="34" y="7" width={width-80} height="32"><input className="wb-node-name-input" autoFocus aria-label={t("状态名称")} maxLength={80} value={name} onChange={event=>setName(event.target.value)} onFocus={event=>event.target.select()} onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onBlur={finishRename} onKeyDown={event=>{event.stopPropagation();if(event.key==='Enter'){event.preventDefault();finishRename();surface.current?.focus()}if(event.key==='Escape'){renameCanceled.current=true;setRenaming(null);surface.current?.focus()}}}/></foreignObject>:<text className="wb-node-title" style={view.scale<.75?{fontSize:Math.min(18,12/view.scale)}:undefined} x="35" y="24">{state.label.slice(0,12)}</text>}
+       {renaming===state.id?<foreignObject x="34" y="7" width={width-80} height="32"><input className="wb-node-name-input" autoFocus aria-label={t("状态名称")} maxLength={80} value={name} onChange={event=>setName(event.target.value)} onFocus={event=>event.target.select()} onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onBlur={finishRename} onKeyDown={event=>{event.stopPropagation();if(isComposingKey(event))return;if(event.key==='Enter'){event.preventDefault();finishRename();surface.current?.focus()}if(event.key==='Escape'){renameCanceled.current=true;setRenaming(null);surface.current?.focus()}}}/></foreignObject>:<text className="wb-node-title" style={view.scale<.75?{fontSize:Math.min(18,12/view.scale)}:undefined} x="35" y="24">{state.label.slice(0,12)}</text>}
        {state.outcome&&<text className="wb-container-caption" x={width-14} y="37" textAnchor="end">{t(state.outcome==='success'?'成功终态':'失败终态')}</text>}
        {children.length>0&&<g className="wb-node-enter" role="button" aria-label={`${box.expanded?t("折叠"):t("展开")} ${state.label}`} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();toggleChildren(state.id)}} transform={`translate(${width-23} 15)`}><rect x="-6" y="-6" width="22" height="22"/><path d="M2 0 L6 4 L2 8"/></g>}
        {view.scale<.75&&<g className="wb-node-summary" pointerEvents="none"><text x="13" y="73">{t('行为 {0} · 子状态 {1}',{0:[state.entry,state.do,state.exit].filter(Boolean).length,1:children.length})}</text><text x="13" y="94">{state.do?(taskLabels[state.do]||t('关联行为')).slice(0,20):t('选择状态查看详情')}</text></g>}
@@ -283,7 +315,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
        {box.expanded&&<><path className="wb-container-divider" d={`M12 120 H${width-12}`}/><text className="wb-container-caption" x="18" y="143">{t("子状态 · ")}{children.length}</text>{!readOnly&&onCreateIn&&<g className="wb-container-add" role="button" tabIndex={0} aria-label={t("在 {0} 中添加子状态",{0:state.label})} onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();onCreateIn(state.id)}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();onCreateIn(state.id)}}}><rect x={width-80} y="127" width="64" height="22" rx="4"/><text x={width-48} y="142" textAnchor="middle">{t("＋ 子状态")}</text></g>}</>}
        {live&&<circle className="wb-node-live" cx={width-13} cy="24" r="3"/>}
        {!readOnly&&<><circle className="wb-port wb-port-input" cx="0" cy="56" r="6" role="button" tabIndex={0} aria-label={t("连接到 {0}",{0:state.label})} onPointerDown={event=>portDown(event,state.id,'input')} onDoubleClick={event=>{event.preventDefault();event.stopPropagation()}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();if(connection?.side==='output')completeConnection(connection,state.id);else setConnection({id:state.id,side:'input',x:p[0]-40,y:p[1]+56})}}}/>
-       <circle className="wb-port wb-port-output" cx={width} cy="56" r="6" role="button" tabIndex={0} aria-label={t("从 {0} 创建转换", {0: state.label})} onPointerDown={event=>portDown(event,state.id,'output')} onDoubleClick={event=>{event.preventDefault();event.stopPropagation()}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();if(connection?.side==='input')completeConnection(connection,state.id);else setConnection({id:state.id,side:'output',x:p[0]+width+40,y:p[1]+56})}}}/></>}
+       {!state.outcome&&<circle className="wb-port wb-port-output" cx={width} cy="56" r="6" role="button" tabIndex={0} aria-label={t("从 {0} 创建转换", {0: state.label})} onPointerDown={event=>portDown(event,state.id,'output')} onDoubleClick={event=>{event.preventDefault();event.stopPropagation()}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();if(connection?.side==='input')completeConnection(connection,state.id);else setConnection({id:state.id,side:'output',x:p[0]+width+40,y:p[1]+56})}}}/>}</>}
       </g>
      })}
     </motion.g>
@@ -292,6 +324,7 @@ export default function HsmCanvas({states,transitions,layout,selected,viewKey,on
    {!visible.length&&<div className="wb-canvas-empty"><span className="wb-empty-glyph">＋</span><strong>{t("在这里组织状态")}</strong><span>{t("添加第一个状态，配置进入、期间与离开行为")}</span>{!readOnly&&<button onClick={()=>onCreate?.(80,90)}>{t("添加第一个状态")}</button>}</div>}
    {visible.length>0&&<div className="wb-canvas-tools"><button onClick={()=>zoomAt(1/1.15)} aria-label={t("缩小画布")} title={t("缩小 −")}>−</button><button className="wb-zoom-value" onClick={()=>{const bounds=surface.current?.getBoundingClientRect();if(bounds)zoomAt(1/view.scale)}} title={t("恢复实际大小")}>{Math.round(view.scale*100)}%</button><button onClick={()=>zoomAt(1.15)} aria-label={t("放大画布")} title={t("放大 +")}>＋</button><span/><button onClick={fit} title={t("适合画布 0")}>{t("适合")}</button>{!readOnly&&<><button onClick={()=>{onReset(false,collapsed);requestAnimationFrame(()=>fitRef.current())}} title={t('整理当前层，保留内部排列')}>{t("整理")}</button><button ref={layoutAnchor} aria-label={t('更多整理选项')} aria-expanded={layoutMenu} onClick={()=>setLayoutMenu(!layoutMenu)}>⌄</button></>}</div>}
    <div className="wb-canvas-hint">{readOnly?t("滚轮缩放 · 拖动平移"):connection?t("选择另一状态的连接点 · Esc 取消"):visible.length?t("左键拖动 · 滚轮缩放 · 右键菜单"):''}</div>
+   <span ref={dropAnchor} className="wb-context-anchor" tabIndex={-1} onFocus={()=>surface.current?.focus({preventScroll:true})}/>
    <span ref={menuAnchor} className="wb-context-anchor" style={{left:menu?.x||0,top:menu?.y||0}} aria-hidden="true"/>
    <AnimatePresence>{menu&&menuAnchor.current&&<AnchoredPopover anchor={menuAnchor.current} positionKey={`${menu.x}:${menu.y}`} onClose={()=>setMenu(null)} label={t("画布菜单")} role="menu" className="wb-context-menu" align="start">
     {menuState?<><small>{menuState.label}</small>{!readOnly&&<><button role="menuitem" disabled={!!menuState.outcome} onClick={()=>menuAction(()=>onCreateIn?.(menuState.id))}>{t("添加子状态")}</button><button role="menuitem" onClick={()=>menuAction(()=>beginRename(menuState))}>{t("重命名状态")}</button>{menuState.parent&&<button role="menuitem" disabled={states.find(state=>state.id===menuState.parent)?.initial===menuState.id} onClick={()=>menuAction(()=>onMakeInitial?.(menuState.id))}>{t("设为初始子状态")}</button>}</>}{states.some(state=>state.parent===menuState.id)&&<><button role="menuitem" onClick={()=>menuAction(()=>toggleChildren(menuState.id))}>{collapsed.has(menuState.id)?t("展开子状态"):t("折叠子状态")}</button><button role="menuitem" onClick={()=>menuAction(()=>onEnter?.(menuState.id))}>{t("进入子状态")}</button></>}{!readOnly&&onDelete&&menuState.parent&&<button role="menuitem" className="is-danger" onClick={()=>menuAction(()=>onDelete(menuState.id))}>{t("删除状态")}</button>}</>:menu.edge!==undefined?<><button role="menuitem" onClick={()=>menuAction(()=>onSelectTransition?.(menu.edge!))}>{t("编辑转换")}</button>{!readOnly&&onDeleteTransition&&<button role="menuitem" className="is-danger" onClick={()=>menuAction(()=>onDeleteTransition(menu.edge!))}>{t("删除转换")}</button>}</>:<>{!readOnly&&<button role="menuitem" onClick={()=>menuAction(()=>createAt(menu.point,menu.parent))}>{menu.parent?t("添加子状态"):t("添加状态")}</button>}<button role="menuitem" onClick={()=>menuAction(fit)}>{t("适合画布")}</button>{!readOnly&&<><button role="menuitem" onClick={()=>menuAction(()=>{onReset(false,collapsed);requestAnimationFrame(()=>fitRef.current())})}>{t("整理当前层")}</button><button role="menuitem" onClick={()=>menuAction(()=>{onReset(true,collapsed);requestAnimationFrame(()=>fitRef.current())})}>{t('整理全部层级')}</button></>}</>}

@@ -141,3 +141,32 @@
 @container hsm-editor (max-width:450px){
  .hsm-editor .wb-toolbar-middle{display:none}
 }
+
+.hsm-editor .wb-connect-menu{width:min(324px,calc(100vw - 16px));max-height:calc(100dvh - 20px);overflow:auto;overscroll-behavior:contain;padding:12px;line-height:1.5;font-size:var(--studio-body,13px);overflow-wrap:anywhere}
+.hsm-editor .wb-connect-menu>strong,.hsm-editor .wb-connect-menu>small{display:block;margin:0 2px 6px}
+.hsm-editor .wb-connect-menu small,.hsm-editor .wb-match-preview small{color:var(--muted);font-size:var(--studio-small,12px)}
+.hsm-editor .wb-connect-menu button{min-height:32px;white-space:normal;text-align:start;font-size:var(--studio-small,12px)}
+.hsm-editor .wb-connect-menu>button,.hsm-editor .wb-event-choices button,.hsm-editor .wb-connect-states button{width:100%;justify-content:space-between}
+.hsm-editor .wb-connect-states{max-height:45dvh;overflow:auto}
+.hsm-editor .wb-event-choices{display:grid;gap:2px;margin:6px 0}
+.hsm-editor .wb-event-choices button[aria-pressed=true]{border-color:var(--accent);background:var(--tint)}
+.hsm-editor .wb-connect-menu label,.hsm-editor .wb-match-preview label,.hsm-editor .wb-match-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:6px;margin:6px 0;color:var(--muted);font-size:var(--studio-small,12px)}
+.hsm-editor .wb-connect-menu :is(select,input,textarea),.hsm-editor .wb-match-preview :is(select,input,textarea){width:100%;min-width:0;font-size:var(--studio-small,12px)}
+.hsm-editor .wb-connect-menu footer{display:flex;justify-content:flex-end;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.hsm-editor .wb-connect-menu footer button+button{color:var(--accent);border-color:var(--accent)}
+.hsm-editor .wb-match-preview{border-top:1px solid var(--line);padding-top:8px;margin-top:9px;font-size:var(--studio-small,12px);overflow-wrap:anywhere}
+.hsm-editor .wb-match-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.hsm-editor .wb-match-row[aria-current=step],.hsm-editor .wb-match-result{color:var(--accent);font-weight:600}
+.hsm-editor .wb-match-result small{display:block;font-weight:400}
+.hsm-editor .wb-branch-item>button span{overflow-wrap:anywhere}
+.hsm-editor .wb-inspector .wb-pane-title>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hsm-editor .wb-connect-menu:popover-open>button{display:flex}
+@container hsm-editor (max-width:639px){
+ .hsm-editor .wb-inspector-intro{padding:4px 0}
+ .hsm-editor .wb-phase-heading{margin-bottom:3px}
+ .hsm-editor .wb-call-summary{margin-block:3px}
+ .hsm-editor .wb-binding-summary{padding:3px 0}
+}
+.hsm-editor .wb-inspector .wb-pane-title{height:48px;min-height:48px;gap:6px}
+.hsm-editor .wb-pane-title .wb-inspector-intro{flex:1;padding:0}
+.hsm-editor .wb-pane-title .wb-inspector-intro input{color:var(--text);text-overflow:ellipsis}
